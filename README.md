@@ -1,0 +1,57 @@
+# Kasdeck Wallet
+
+A small Kaspa trading wallet for Chrome, made for [Kasdeck](https://kasdeck.onrender.com). Quick buys go through without a pop-up, inside limits you set.
+
+**Test version 0.1.0. It has not had an outside security review. Only keep an amount in it that you can afford to lose.**
+
+## How it keeps your money safe
+
+- **Your keys stay on your computer.** The recovery phrase is 24 standard BIP39 words made from 256 bits of `crypto.getRandomValues`. The path is `m/44'/111111'/0'/0/0`, so the words also open in other Kaspa wallets.
+- **Encrypted at rest.** AES-256-GCM, with a key from your password through scrypt (N = 131072). The unlocked key is only held in the browser's memory storage, which is wiped when the browser closes.
+- **It does not trust the website.** Before signing without asking, the wallet reads the transaction itself:
+  - a routed trade must be locked to the known Braid router program, with this wallet as the receiver and the refund address;
+  - a direct KRON trade must put the KAS back into KRON's own curve or pool program, unchanged except for its stock counters, and the coins must end up with this wallet;
+  - network, launchpad and site fees are capped, and nothing may go anywhere else.
+- **Limits.** Buys are only automatic below your limit per buy and per 24 hours. Selling without asking is off until you switch it on.
+- **Everything else asks first:** messages, unknown contract versions, swaps, and anything over a limit. Sending KAS always needs the password.
+- **It talks to two places only:** Kasdeck, and `api.kaspa.org` for your balance and payments. There is no tracking.
+
+## What it cannot protect you from
+
+A hacked Kasdeck page could still make you buy a worthless coin, up to your limits. If you switch on selling without asking, it could sell your KRON coins at a bad price. A virus on your computer can defeat any browser wallet.
+
+## Check it yourself
+
+| File | What it does |
+| --- | --- |
+| `ext/lib/policy.js` | The rules for what is signed without asking |
+| `ext/lib/keys.js`, `ext/lib/vault.js` | Recovery phrase, address, encryption |
+| `ext/lib/tx.js` | Reads and signs transactions |
+| `ext/background.js` | Holds the key and answers the website |
+| `ext/manifest.json` | Permissions |
+
+There is no build step: the files here are the files that run. The only outside code is in `ext/vendor`: `@scure/bip39` 2.5.0, `@scure/bip32` 2.5.0, `@scure/base` 2.5.1, `@noble/curves` 2.5.0 and `@noble/hashes` 2.5.0, all MIT. Only their import paths were changed.
+
+`ext/lib/kron-code.js` lists fingerprints of the KRON program versions in use when this version was made. A newer one is not trusted until it is added.
+
+Tests, with Node 22 or newer and nothing to install:
+
+```
+node --test test/*.test.mjs
+```
+
+They compare keys, addresses, fees and signatures with the official Kaspa toolkit, and try to trick the wallet with altered trades. The sample trades were built for public addresses and were never signed or sent. `test/e2e.mjs` drives the real extension and needs a local copy of the Kasdeck site.
+
+## Install the test version
+
+1. Download this repository (Code, Download ZIP) and unpack it.
+2. Open `chrome://extensions` and switch on Developer mode.
+3. Choose Load unpacked and pick the `ext` folder.
+
+Kasdeck will never ask for your recovery phrase.
+
+## Report a problem
+
+Found a security problem? Write to kaspadeck@gmail.com before making it public.
+
+MIT licence.

@@ -1,0 +1,10 @@
+import { blake2b } from '../vendor/noble-hashes/blake2.js';
+import { schnorr } from '../vendor/noble-curves/secp256k1.js';
+export { schnorr };
+export const hex = (b) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+export const unhex = (s) => { if (typeof s !== 'string' || s.length % 2 || !/^[0-9a-f]*$/.test(s)) throw new Error('Unreadable data'); return Uint8Array.from(s.match(/../g) || [], (x) => parseInt(x, 16)); };
+export const text = (s) => new TextEncoder().encode(s);
+export const hash = (b, key) => blake2b(b, { dkLen: 32, ...(key && { key: text(key) }) });
+export const hashHex = (h) => hex(hash(unhex(h)));
+export const le = (v, n) => { let x = BigInt(v); if (x < 0n || x >> BigInt(n * 8)) throw new Error('Number out of range'); return Uint8Array.from({ length: n }, () => { const b = Number(x & 255n); x >>= 8n; return b; }); };
+export const join = (parts) => { const o = new Uint8Array(parts.reduce((a, p) => a + p.length, 0)); let i = 0; for (const p of parts) { o.set(p, i); i += p.length; } return o; };

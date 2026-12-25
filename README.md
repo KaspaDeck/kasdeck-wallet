@@ -2,7 +2,7 @@
 
 A small Kaspa trading wallet for Chrome, made for [Kasdeck](https://kasdeck.onrender.com). Quick buys go through without a pop-up, inside limits you set.
 
-**Test version 0.1.0. It has not had an outside security review. Only keep an amount in it that you can afford to lose.**
+**Test version 0.2.0. It has not had an outside security review. Only keep an amount in it that you can afford to lose.**
 
 ## How it keeps your money safe
 
@@ -14,7 +14,7 @@ A small Kaspa trading wallet for Chrome, made for [Kasdeck](https://kasdeck.onre
   - network, launchpad and site fees are capped, and nothing may go anywhere else.
 - **Limits.** Buys are only automatic below your limit per buy and per 24 hours. Selling without asking is off until you switch it on.
 - **Everything else asks first:** messages, unknown contract versions, swaps, and anything over a limit. Sending KAS always needs the password.
-- **It talks to two places only:** Kasdeck, and `api.kaspa.org` for your balance and payments. There is no tracking.
+- **It talks to these places only:** `api.kaspa.org` for your balance and payments, and Kasdeck for prices, coins and activity. To show those, it sends Kasdeck your public address while the wallet is open on screen. A test copy also looks for Kasdeck on your own computer (`localhost:4321`). Prices are only for show and have no say in what gets signed. Coin pictures are loaded from kascov.io, which can see which pictures are asked for. There is no tracking.
 
 ## What it cannot protect you from
 
@@ -27,6 +27,7 @@ A hacked Kasdeck page could still make you buy a worthless coin, up to your limi
 | `ext/lib/policy.js` | The rules for what is signed without asking |
 | `ext/lib/keys.js`, `ext/lib/vault.js` | Recovery phrase, address, encryption |
 | `ext/lib/tx.js` | Reads and signs transactions |
+| `ext/lib/worth.js` | Total worth and the 24 hour change |
 | `ext/background.js` | Holds the key and answers the website |
 | `ext/manifest.json` | Permissions |
 

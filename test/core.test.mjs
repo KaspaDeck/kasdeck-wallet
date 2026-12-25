@@ -100,3 +100,9 @@ test('sending: amounts add up, fee and signature match the official toolkit', ()
   }
   for (const [list, amt, dest] of [[[coin(5, 0)], 6, to], [[coin(5, 0)], 4.95, to], [[coin(5, 0)], 0.1, to], [[coin(5, 0)], 1, to.slice(0, -1) + 'q'], [[], 1, to], [[], null, to]]) assert.throws(() => plan(list, dest, amt === null ? null : BigInt(Math.round(amt * 1e8)), spk, 100));
 });
+test('worth and 24 hour change', async () => {
+  const { worth } = await import('../ext/lib/worth.js'), near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} ${b}`);
+  let w = worth({ kas: 100, usd: 0.03, line: [[0, 0.02], [1, 0.03]], coins: [] }); near(w.total, 3); near(w.move, 0.5); near(w.gain, 1); near(w.kasMove, 0.5);
+  w = worth({ kas: 100, usd: 0.02, line: [[0, 0.02]], coins: [{ ticker: 'A', amount: 10, price: 15, change: 0.5 }, { ticker: 'B', amount: 0, price: 9 }] }); near(w.total, 5); near(w.move, 0.25); assert.equal(w.coins.length, 1);
+  w = worth({ kas: 0, usd: 0.02, line: [[0, 0.02]] }); assert.equal(w.total, 0); assert.equal(w.move, null); w = worth({ kas: 5, usd: 0.02 }); assert.equal(w.move, null); near(w.total, 0.1);
+});

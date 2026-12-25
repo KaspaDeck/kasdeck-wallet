@@ -4,6 +4,7 @@ import { open as unseal, seal } from './lib/vault.js';
 import { readTx, signText, signTx } from './lib/tx.js';
 import { auto, DEFAULTS, kas, look, spent } from './lib/policy.js';
 import * as net from './lib/net.js';
+import { prices } from './lib/worth.js';
 
 const SITES = ['https://kasdeck.onrender.com', 'http://localhost:4321'], HOME = chrome.runtime.getURL('');
 const local = chrome.storage.local, session = chrome.storage.session;
@@ -80,7 +81,7 @@ const plain = (n) => { const m = /^(\d{1,11})(?:[.,](\d{1,8}))?$/.exec(String(n)
 const planned = async (to, amount) => { const me = await get('me'), script = '20' + me.pk + 'ac', [list, per] = await Promise.all([net.coins(me.address, script), net.rate()]); return net.plan(list, String(to).trim(), amount === 'max' ? null : plain(amount), script, per); };
 const tellPages = async (name, data) => { for (const t of await chrome.tabs.query({})) chrome.tabs.sendMessage(t.id, { to: 'page', name, data }).catch(() => {}); };
 const ui = {
-  async state() { const log = await get('log', []); return { me: await get('me', null), live: !!(await key()), settings: await settings(), sites: await get('sites', []), spent: String(spent(log)), log: log.filter((x) => Date.now() - x.t < 86_400_000).slice(0, 20) }; },
+  async state() { const log = await get('log', []); return { me: await get('me', null), hidden: await get('hidden', false), live: !!(await key()), settings: await settings(), sites: await get('sites', []), spent: String(spent(log)), log: log.filter((x) => Date.now() - x.t < 86_400_000).slice(0, 20) }; },
   async create({ phrase, password, set }) {
     if (await get('vault')) fail('There is already a wallet here.'); if (String(password).length < 10) fail('Use a password of at least 10 characters.'); if (!goodPhrase(phrase)) fail('That recovery phrase is not valid. Check the words and their order.');
     const k = keysOf(phrase), vault = await seal(tidy(phrase), password); if (keysOf(await unseal(vault, password)).pk !== k.pk) fail('The wallet could not be saved safely. Try again.');
@@ -97,6 +98,14 @@ const ui = {
   async reveal({ password }) { return phraseWith(password); },
   async remove({ password }) { await phraseWith(password); await lock(); await local.clear(); tellPages('accountsChanged', []); return ui.state(); },
   async forget({ origin }) { await local.set({ sites: (await get('sites', [])).filter((s) => s !== origin) }); tellPages('accountsChanged', []); return ui.state(); },
+  async worth() { // the balance itself comes from the Kaspa network, the rest is only for show
+    const me = await get('me'), [own, d] = await Promise.all([net.balance(me.address).then(String, () => null), prices(me.address).catch(() => null)]);
+    if (own === null && !d) fail('No reply from the Kaspa network. Try again.');
+    const out = { usd: 0, line: [], coins: [], moves: [], at: Date.now(), ...d, kas: own === null ? d.kas ?? 0 : Number(own) / 1e8 };
+    if ((await get('me'))?.pk === me.pk) await local.set({ worth: out }); return out;
+  },
+  async last() { return get('worth', null); },
+  async hide({ on }) { await local.set({ hidden: !!on }); return !!on; },
   async balance() { return String(await net.balance((await get('me')).address)); },
   async plan({ dest, amount }) { const p = await planned(dest, amount); return { sends: String(p.sends), fee: String(p.fee) }; },
   // The amount and fee shown on screen are sent back, and anything different is refused.

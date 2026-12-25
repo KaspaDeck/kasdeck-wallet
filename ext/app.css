@@ -1,5 +1,5 @@
 @font-face{font-family:"Geist Mono";src:url(fonts/geist-mono.woff2) format("woff2");font-weight:100 900}
-:root{color-scheme:dark;--bg:#08090b;--ink:#f1f3f5;--panel:#0e0f11;--raise:#191b1d;--line:#1c1d1f;--edge:#303133;--dim:#8f9193;--acc:#49eacb;--on:#06120f;--up:#2fd08c;--down:#f7596b;--warn:#f0c052}
+:root{color-scheme:dark;--bg:#08090b;--ink:#f1f3f5;--panel:#0e0f11;--raise:#191b1d;--line:#1c1d1f;--edge:#303133;--dim:#8f9193;--acc:#49eacb;--on:#06120f;--deep:#0f2421;--up:#2fd08c;--down:#f7596b;--warn:#f0c052}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 body{margin:0;width:380px;min-height:520px;background:var(--bg);color:var(--ink);font:13px/1.5 "Geist Mono",ui-monospace,Menlo,monospace;letter-spacing:-.02em;font-variant-ligatures:none;-webkit-font-smoothing:antialiased}
 body.wide,body.ask{width:auto}body.wide main,body.wide header{max-width:520px;margin:0 auto}body.wide main{padding-top:36px}
@@ -25,3 +25,31 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;margin:0}dt{color:va
 .alert{border-left:2px solid var(--warn);padding:2px 0 2px 11px}
 .log{list-style:none;margin:0;padding:0;display:grid;gap:5px}.log li{display:flex;justify-content:space-between}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* the panel */
+body{font-size:13px}header{height:52px;padding:0 10px 0 16px}header b{letter-spacing:-.03em}
+.i{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+.ico{display:grid;place-items:center;width:34px;height:34px;padding:0;border:0;border-radius:7px;background:none;color:var(--dim);transition:color .12s,background .12s}.ico:hover{color:var(--ink);background:var(--raise)}
+.home main{padding:0 0 14px;gap:0}.home main>.down:not(:empty){padding:10px 16px 0}.home main>.down:empty{display:none}
+.hero{padding-top:14px}.cap{display:flex;align-items:center;justify-content:space-between;padding:0 10px 0 16px;height:30px}
+.total{font-size:42px;line-height:1.1;font-weight:600;letter-spacing:-.065em;padding:0 16px;margin-left:-2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.moved{display:flex;align-items:center;gap:9px;padding:9px 16px 0;min-height:33px}.pct{padding:2px 7px;border-radius:5px;font-weight:600;font-size:12px}.pct.up{background:#2fd08c1f}.pct.down{background:#f7596b1f}.pct.flat{background:var(--raise)}.flat{color:var(--dim)}.move{font-size:12px}
+.line{display:flex;justify-content:space-between;padding:20px 16px 0;font-size:12px}.line b{color:var(--ink);font-weight:500}
+.chart{display:block;width:100%;height:92px;border-bottom:1px solid var(--line);cursor:crosshair;touch-action:pan-y}.gap{height:16px}
+.chart .trace{fill:none;stroke-width:1.6;stroke-linejoin:round;vector-effect:non-scaling-stroke}.chart .fill{fill:url(#fade)}.chart .rule{stroke:var(--edge)}.chart .s2{stop-opacity:0}.chart .s1{stop-opacity:.2}
+.rise .trace{stroke:var(--up)}.rise .s1,.rise .s2{stop-color:var(--up)}.rise .dot{fill:var(--up)}.fall .trace{stroke:var(--down)}.fall .s1,.fall .s2{stop-color:var(--down)}.fall .dot{fill:var(--down)}
+.acts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:14px 16px 0}.act{display:flex;align-items:center;justify-content:center;gap:8px;height:42px;border:1px solid var(--edge);border-radius:8px;background:var(--panel);font-weight:500;padding:0 8px;transition:border-color .12s,background .12s}.act:hover{border-color:var(--dim)}.act .i{width:16px;height:16px;color:var(--acc)}.act.main{background:var(--acc);border-color:var(--acc);color:var(--on);font-weight:600}.act.main .i{color:inherit}.act.main:hover{filter:brightness(1.08)}
+.quick{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:0 12px;margin:14px 16px 0;padding:11px 12px 11px 13px;border:1px solid var(--line);border-radius:8px;background:var(--panel);overflow:hidden;position:relative}.quick>.i{color:var(--dim)}.quick.on>.i{color:var(--acc)}.quick b,.quick span{display:block}.quick span{font-size:12px}.quick .sw input{margin:0}.quick .bar{position:absolute;left:0;right:0;bottom:0;height:2px;border-radius:0}
+.list{padding:10px 16px 0}.tabs{display:flex;gap:18px;border-bottom:1px solid var(--line)}.tabs button{background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;padding:9px 0;color:var(--dim);font-weight:500}.tabs button[aria-selected=true]{color:var(--ink);border-color:var(--acc)}.tabs button:hover{color:var(--ink)}
+.list ul{list-style:none;margin:0;padding:4px 0 0}.list li{display:grid;grid-template-columns:34px 1fr auto;gap:12px;align-items:center;padding:9px 0}.list li b,.list li span{display:block}.list li b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.list .dim{font-size:12px}.r{text-align:right}.none{padding:18px 0 8px}
+.coin{display:grid!important;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--raise);font-size:11px;font-weight:600;color:var(--dim);overflow:hidden}
+.top{display:flex;align-items:center;gap:6px;margin:-6px 0 0 -8px}.top h1{font-size:17px}
+.card{border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:14px;display:flex;flex-direction:column;gap:13px}.card input:not([type=checkbox]),.card select{background-color:var(--bg)}
+.gate{display:flex;flex-direction:column;align-items:center;gap:8px;padding:44px 0 22px;text-align:center}.gate img{margin-bottom:12px}
+.with{position:relative}.with input{padding-right:64px}.with .btn{position:absolute;right:7px;top:7px;bottom:7px;padding:0 10px}
+.dest{border-top:1px solid var(--line);padding-top:12px;display:grid;gap:4px;overflow-wrap:anywhere}
+.qr{align-self:center;background:#fff;border-radius:12px;padding:6px;margin:6px 0 2px;line-height:0}.qr svg{width:212px;height:212px;shape-rendering:crispEdges}
+.go,.btn{border-radius:8px;min-height:42px}.btn.mini{min-height:28px}select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--dim) 50%),linear-gradient(-45deg,transparent 50%,var(--dim) 50%);background-size:5px 5px;background-position:right 17px center,right 12px center;background-repeat:no-repeat}
+.steps{display:flex;gap:6px;margin-bottom:10px}.steps i{flex:1;height:3px;border-radius:2px;background:var(--raise)}.steps i.on{background:var(--acc)}.mark{margin-bottom:8px}body.wide h1{font-size:26px}
+body.wide.home main{padding-top:0}
+.coin img{width:100%;height:100%;object-fit:cover;display:block}

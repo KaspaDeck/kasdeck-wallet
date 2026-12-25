@@ -1,0 +1,17 @@
+// What the wallet is worth now and how that moved in 24 hours. It compares what is held now at both prices, so money sent in or out does not count as a gain.
+export function worth({ kas = 0, usd = 0, line = [], coins = [] }) {
+  const then = line[0]?.[1] || null; let now = kas, was = kas;
+  const list = coins.filter((c) => c.amount > 0 && c.price > 0).map((c) => { const v = c.amount * c.price; now += v; was += c.change > -1 ? v / (1 + c.change) : v; return { ...c, kas: v, usd: v * usd }; }).sort((a, b) => b.kas - a.kas);
+  const total = now * usd, before = then ? was * then : null;
+  return { total, coins: list, kasMove: then && usd ? usd / then - 1 : null, move: before > 0 ? total / before - 1 : null, gain: before > 0 ? total - before : null };
+}
+const SITES = ['https://kasdeck.onrender.com', 'http://localhost:4321'];
+const read = async (url) => { const r = await fetch(url, { signal: AbortSignal.timeout(20000), credentials: 'omit' }); if (!r.ok) throw new Error(String(r.status)); return r.json(); };
+const good = (x) => Number.isFinite(x) && x >= 0;
+// Prices are only for showing. Nothing here has any say in what gets signed.
+export async function prices(address) {
+  try {
+    const d = await Promise.any(SITES.map((s) => read(`${s}/api/worth/${encodeURIComponent(address)}`))); if (!good(d.usd) || !good(d.kas)) throw new Error('unreadable');
+    return { usd: d.usd, kas: d.kas, line: (Array.isArray(d.line) ? d.line : []).filter((x) => good(x?.[0]) && x[1] > 0).slice(-200), coins: (d.coins || []).filter((c) => good(c.amount) && good(c.price)).slice(0, 200), moves: (d.moves || []).slice(0, 25), at: Date.now() };
+  } catch { return { usd: (await read('https://api.kaspa.org/info/price')).price, line: [], coins: [], moves: [], at: Date.now(), plain: true }; }
+}

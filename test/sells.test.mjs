@@ -9,20 +9,20 @@ import { SUFFIX } from '../ext/lib/router.js';
 import { hex, hashHex } from '../ext/lib/bytes.js';
 const NAMES = ['sell-kr', 'sell-kr-2', 'sell-kf', 'sell-ref'].filter((n) => existsSync(new URL(`./samples/${n}.json.gz`, import.meta.url)));
 const S = NAMES.map((n) => ({ n, ...JSON.parse(gunzipSync(readFileSync(new URL(`./samples/${n}.json.gz`, import.meta.url)))) }));
-const ON = { buys: false, perTrade: 100, perDay: 500, sells: true }, THIEF = '11'.repeat(32), HIS = '0000' + '20' + THIEF + 'ac';
+const ON = { from: 0, until: Infinity, perTrade: 100, budget: 500, sells: true, used: '0', count: 0 }, THIEF = '11'.repeat(32), HIS = '0000' + '20' + THIEF + 'ac';
 const read = (t) => readTx(JSON.stringify(t)), told = (s) => s.redeems.inputs.map((x) => x.redeem), put = (s, i, v) => s.slice(0, i) + v + s.slice(i + v.length), lock = (r) => 'aa20' + hashHex(r) + '87';
 
 test('genuine sells go through without a click, only when selling is switched on', () => {
   assert.ok(S.some((s) => s.venue === 'kasparocket') && S.some((s) => s.venue === 'kforge') && S.some((s) => s.venue === 'kasseal'));
   for (const s of S) {
-    const r = look(read(s.tx), s.signInputs, s.pk, told(s)); assert.equal(r.why, '', s.n); assert.equal(r.kind, 'sell'); assert.equal(r.kas, BigInt(s.debit)); assert.ok(auto(r, ON, []).yes); assert.ok(!auto(r, { ...ON, sells: false }, []).yes);
+    const r = look(read(s.tx), s.signInputs, s.pk, told(s)); assert.equal(r.why, '', s.n); assert.equal(r.kind, 'sell'); assert.equal(r.kas, BigInt(s.debit)); assert.ok(auto(r, ON).yes); assert.ok(!auto(r, { ...ON, sells: false }).yes);
     for (const i of s.signInputs) assert.equal(hex(sighash(read(s.tx), i)), s.sighashes[i]);
   }
 });
 test('changed sells always ask', () => {
   let n = 0;
   for (const s of S) {
-    const T = told(s), c = () => structuredClone(s.tx), no = (t, notes = T, list = s.signInputs, pk = s.pk) => { let r; try { r = look(read(t), list, pk, notes); } catch { n++; return; } assert.ok(!r.proven && !auto(r, ON, []).yes, s.n + ' should have been refused'); assert.ok(r.why); n++; };
+    const T = told(s), c = () => structuredClone(s.tx), no = (t, notes = T, list = s.signInputs, pk = s.pk) => { let r; try { r = look(read(t), list, pk, notes); } catch { n++; return; } assert.ok(!r.proven && !auto(r, ON).yes, s.n + ' should have been refused'); assert.ok(r.why); n++; };
     // what the website says about the coins
     for (const bad of [0, null, [], 'x', {}, [1, null, {}], T.map((x) => x.slice(2)), T.map((x) => x.slice(0, -2)), T.map((x) => x + '00'), T.map((x) => put(x, 70, 'ff')), T.map((x) => put(x, 88, THIEF)), ['ab'.repeat(30_000)]]) no(c(), bad);
     // every output redirected, enlarged, shrunk or removed

@@ -93,7 +93,7 @@ function direct(tx, signs, pk, r, own, sum) {
   if (net < 0n || net > KAS) return no('The network fee is unusually high.');
   const cap = (size * 6n) / 100n; if (size <= 0n || fees > (cap > (KAS * 3n) / 4n ? cap : (KAS * 3n) / 4n) || site * 50n > size) return no('The fees are unusually high.');
   if (!buying && r.kas >= 0n) return no('This sell does not bring you any KAS.');
-  return { ...r, kind: buying ? 'buy' : 'sell', fee: site, minOut: buying ? get - mine : -r.kas, proven: true };
+  return { ...r, kind: buying ? 'buy' : 'sell', coin: { id: token, raw: buying ? get - mine : mine - get }, fee: site, minOut: buying ? get - mine : -r.kas, proven: true };
 }
 
 // What a transaction does, seen from this wallet.
@@ -149,21 +149,39 @@ export function look(tx, list, pk, told) {
     }
     if (want.length) return no('Your leftover tokens do not come back in this sell.');
     if (t.fee * 50n > t.minOut || t.braidFee * 50n > t.minOut || out > t.minOut) return no('This sell costs too much for what it guarantees.');
-    return { ...r, proven: true };
+    return { ...r, coin: { id: t.inId, raw: t.inAmount }, proven: true };
   }
   return no('Swaps between two coins always need your click.');
 }
 
-export const DEFAULTS = { buys: false, perTrade: 100, perDay: 500, sells: false, lock: 60 };
-const DAY = 86_400_000;
-export const spent = (log, now = Date.now()) => (log || []).filter((x) => now - x.t < DAY && x.t <= now + 60_000).reduce((n, x) => n + BigInt(x.k), 0n);
+// A trading session: signed once with the password, then trades inside its limits need no click until it ends.
+// mode 'ask' means every trade is signed by hand. A session only exists in the browser's memory.
+export const DEFAULTS = { mode: 'ask', perTrade: 100, budget: 500, mins: 60, sells: true, lock: 60 };
+export const TIMES = [15, 60, 240];
 export const kas = (n) => BigInt(Math.round(Number(n) * 1e8));
+export function newRun(s, now = Date.now()) {
+  const n = (v) => { const x = Number(v); if (!Number.isFinite(x) || x <= 0 || x > 10_000_000) throw new Error('Limits must be a number above 0.'); return Math.round(x * 100) / 100; };
+  const perTrade = n(s.perTrade), budget = n(s.budget), mins = Number(s.mins);
+  if (!TIMES.includes(mins)) throw new Error('Choose how long the session lasts.');
+  if (perTrade > budget) throw new Error('One buy cannot be larger than the whole session.');
+  return { from: now, until: now + mins * 60_000, mins, perTrade, budget, sells: s.sells === true, used: '0', count: 0 };
+}
+export const running = (run, now = Date.now()) => !!run && now >= run.from - 60_000 && now < run.until;
 // May this be signed without asking? Returns { yes } or { why }.
-export function auto(seen, set, log, now = Date.now()) {
+export function auto(seen, run, now = Date.now()) {
   if (!seen.proven) return { why: seen.why };
-  if (seen.kind === 'sell') return set.sells ? { yes: true } : { why: 'Selling without asking is switched off.' };
-  if (!set.buys) return { why: 'Buying without asking is switched off.' };
-  if (seen.kas <= 0n || seen.kas > kas(set.perTrade)) return { why: `This is above your ${set.perTrade} KAS limit for one buy.` };
-  if (spent(log, now) + seen.kas > kas(set.perDay)) return { why: `This would pass your ${set.perDay} KAS limit for 24 hours.` };
+  if (!run) return { why: 'No trading session is running.' };
+  if (!running(run, now)) return { why: 'Your trading session has ended.' };
+  if (seen.kind === 'sell') return run.sells ? { yes: true } : { why: 'This session is for buying only.' };
+  if (seen.kind !== 'buy') return { why: 'This kind of trade always needs your click.' };
+  if (seen.kas <= 0n || seen.kas > kas(run.perTrade)) return { why: `This is above your ${run.perTrade} KAS limit for one buy.` };
+  if (BigInt(run.used) + seen.kas > kas(run.budget)) return { why: `This would pass the ${run.budget} KAS of this session.` };
   return { yes: true };
+}
+// Is what a sell guarantees far below the coin's price right now? `market` comes from another service than Kasdeck.
+export function fairSell(seen, market) {
+  const now = Number(market?.spot_num_sompi) / Number(market?.spot_den);
+  if (!Number.isFinite(now) || now <= 0 || !seen.coin) return { why: 'The price of this coin could not be checked.' };
+  const worth = now * Number(seen.coin.raw), gets = Number(seen.minOut);
+  return gets >= worth * 0.7 ? { yes: true } : { why: `This guarantees you ${Math.max(1, Math.round((1 - gets / worth) * 100))}% less than the price right now. Large sells of small coins do this too.` };
 }

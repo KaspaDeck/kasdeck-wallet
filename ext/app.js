@@ -22,7 +22,7 @@ const query = new URLSearchParams(location.search);
 const step = (n) => h('div', { class: 'steps', role: 'img', 'aria-label': `Step ${n} of 4` }, [1, 2, 3, 4].map((k) => h('i', { class: k <= n ? 'on' : '' })));
 function setup() {
   document.body.classList.add('wide');
-  show(h('img', { src: 'icons/mark.svg', alt: '', width: 56, height: 56, class: 'mark' }), h('h1', {}, 'A trading wallet that keeps up with you'), h('p', { class: 'dim' }, 'Quick buys on Kasdeck go through without a pop-up, inside limits you choose. Keys stay on this computer. Kasdeck cannot see or restore them.'),
+  show(h('img', { src: 'icons/mark.svg', alt: '', width: 56, height: 56, class: 'mark' }), h('h1', {}, 'A trading wallet that keeps up with you'), h('p', { class: 'dim' }, 'Sign every trade yourself, or sign once for a trading session and trade without pop-ups until it ends. Keys stay on this computer. Kasdeck cannot see or restore them.'),
     h('p', { class: 'alert' }, 'This is a first test version and has not had an outside security review. Only keep an amount in it that you can afford to lose.'),
     h('button', { type: 'button', class: 'go', onclick: () => words(newPhrase()) }, 'Create a new wallet'), h('button', { type: 'button', class: 'btn', onclick: bringBack }, 'Use a recovery phrase I already have'));
 }
@@ -48,15 +48,17 @@ function bringBack() {
 }
 function password(phrase) {
   const a = pass('New password, 10 characters or more', 'new-password'), c = pass('Repeat the password', 'new-password'), out = err();
-  const b = doing('Continue', 'go', out, async () => { if (a.i.value.length < 10) throw new Error('Use at least 10 characters.'); if (a.i.value !== c.i.value) throw new Error('The two passwords are not the same.'); limits(phrase, a.i.value); });
+  const b = doing('Continue', 'go', out, async () => { if (a.i.value.length < 10) throw new Error('Use at least 10 characters.'); if (a.i.value !== c.i.value) throw new Error('The two passwords are not the same.'); trading(phrase, a.i.value); });
   onEnter(c.i, b);
   show(step(3), h('h1', {}, 'Choose a password'), h('p', { class: 'dim' }, 'It locks the wallet on this computer. It cannot be reset. If you forget it, only the 24 words help.'), a.el, c.el, out, b); a.i.focus();
 }
-function limits(phrase, pw) {
-  const one = h('input', { type: 'number', min: 1, value: 100, inputmode: 'decimal' }), day = h('input', { type: 'number', min: 1, value: 500, inputmode: 'decimal' }), out = err(); let on = true;
-  show(step(4), h('h1', {}, 'Set your limits'), h('p', { class: 'dim' }, 'Inside these limits, buys on Kasdeck are signed at once. Above them the wallet asks first.'),
-    sw('Buy without asking', 'Only for trades that pay the coins back to this wallet.', true, (v) => { on = v; }), h('div', { class: 'row' }, h('label', { class: 'f' }, 'One buy, KAS', one), h('label', { class: 'f' }, '24 hours, KAS', day)), out,
-    doing('Finish', 'go', out, async () => { const s = await call('create', { phrase, password: pw, set: { buys: on, perTrade: one.value, perDay: day.value } }); ready(s); }));
+// The two ways to trade. Nothing is chosen beforehand while setting up.
+const WAYS = [['session', 'Trading sessions', 'Sign once with your password and set a time and a KAS limit. Trades inside it go through at once until it ends.', 'bolt'], ['ask', 'Sign every trade', 'A window opens for every buy and sell, and you approve each one.', 'lock']];
+const ways = (now, f) => h('div', { class: 'ways', role: 'radiogroup', 'aria-label': 'How you trade' }, WAYS.map(([k, t, says, i]) => h('label', { class: 'way' }, h('input', { type: 'radio', name: 'way', value: k, checked: k === now, onchange: () => f(k) }), icon(i, 18), h('div', {}, h('b', {}, t), h('span', { class: 'dim' }, says)))));
+function trading(phrase, pw) {
+  const out = err(); let mode = null;
+  const b = doing('Finish', 'go', out, async () => { ready(await call('create', { phrase, password: pw, set: { mode } })); }); b.disabled = true;
+  show(step(4), h('h1', {}, 'How do you want to trade?'), ways(null, (k) => { mode = k; b.disabled = false; }), h('p', { class: 'dim' }, 'You can change this at any time in the settings. Sending KAS always needs your password.'), out, b);
 }
 const ready = (s) => show(h('h1', {}, 'Your wallet is ready'), h('p', { class: 'dim' }, 'Send a small amount of KAS to this address, then choose Kasdeck Wallet under Connect wallet on Kasdeck.'), address(s.me.address), h('p', { class: 'dim' }, 'To keep it close: click the puzzle piece at the top of Chrome, then the pin next to Kasdeck Wallet.'));
 const address = (a) => { const b = h('button', { type: 'button', class: 'btn mini', onclick: async () => { await navigator.clipboard.writeText(a); b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy'; }, 1500); } }, 'Copy'); return h('div', { class: 'addr' }, h('span', {}, a), b); };
@@ -95,6 +97,25 @@ function chart(line, say) {
   el.addEventListener('pointerleave', () => { g.setAttribute('visibility', 'hidden'); say(null); });
   return el;
 }
+const left = (until) => { const n = Math.max(0, Math.ceil((until - Date.now()) / 1000)); return n >= 3600 ? `${Math.floor(n / 3600)} h ${Math.floor((n % 3600) / 60)} min` : n >= 60 ? `${Math.ceil(n / 60)} min` : `${n} s`; };
+// The session on the front page: start it, or see what is left of it and stop it.
+function sessionCard(s, out) {
+  const r = s.run, mine = turn, on = s.settings.mode === 'session', btn = (t, f) => h('button', { type: 'button', class: 'btn mini', onclick: f }, t);
+  if (!on) return h('section', { class: 'quick' }, icon('lock', 17), h('div', {}, h('b', {}, 'You sign every trade'), h('span', { class: 'dim' }, 'A window opens each time')), btn('Change', () => options(s)));
+  if (!r) return h('section', { class: 'quick' }, icon('bolt', 17), h('div', {}, h('b', {}, 'Trading session'), h('span', { class: 'dim' }, 'Sign once, then trade')), btn('Start', () => begin(s)));
+  const used = Number(BigInt(r.used)) / 1e8, time = h('b', { class: 'n' }), tick = () => { if (mine !== turn) return clearInterval(timer); if (r.until <= Date.now()) { clearInterval(timer); call('state').then((x) => (mine !== turn ? 0 : x.live ? home(x) : locked(x))); } else time.textContent = `Session, ${left(r.until)} left`; }, timer = setInterval(tick, 1000); tick();
+  return h('section', { class: 'quick on' }, icon('bolt', 17), h('div', {}, time, h('span', { class: 'dim n' }, `${amount(used)} of ${r.budget.toLocaleString('en-US')} KAS used`)), btn('Stop', async () => { try { home(await call('stop')); } catch (e) { out.textContent = e.message; } }), h('progress', { class: 'bar', max: r.budget, value: Math.min(r.budget, used), 'aria-label': 'Used of this session' }));
+}
+// The limits of a session, asked each time it starts, with last time's answers filled in.
+function sessionForm(S) {
+  const num = (v) => h('input', { type: 'number', min: 1, value: v, inputmode: 'decimal' }), all = num(S.budget), one = num(S.perTrade); let mins = S.mins, sells = S.sells;
+  const times = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'How long' }, [[15, '15 min'], [60, '1 hour'], [240, '4 hours']].map(([v, t]) => h('label', {}, h('input', { type: 'radio', name: 'mins', value: v, checked: v === mins, onchange: () => { mins = v; } }), h('span', {}, t))));
+  return { set: () => ({ mins, budget: all.value, perTrade: one.value, sells }), el: [h('div', { class: 'f' }, 'How long', times), h('div', { class: 'row' }, h('label', { class: 'f' }, 'In total, KAS', all), h('label', { class: 'f' }, 'One buy, KAS', one)), sw('Selling too', 'Still asks if you would get over 30% less than the coin is worth.', sells, (v) => { sells = v; })] };
+}
+function begin(s) {
+  const f = sessionForm(s.settings), w = pass('Password'), out = err(), b = doing('Start session', 'go', out, async () => home(await call('start', { password: w.i.value, set: f.set() }))); onEnter(w.i, b);
+  show(inner(s, 'Trading session'), h('section', { class: 'card' }, f.el), w.el, out, b, h('p', { class: 'dim' }, 'The wallet stays unlocked until the session ends. Locking it or closing the browser ends it at once.')); w.i.focus();
+}
 let tab = 'coins', turn = 0;
 function home(s) {
   const mine = ++turn; let hidden = s.hidden, data = null;
@@ -115,10 +136,9 @@ function home(s) {
     list.replaceChildren(h('div', { class: 'tabs', role: 'tablist' }, pick('coins', 'Coins'), pick('moves', 'Activity')), rows.length ? h('ul', {}, rows) : h('p', { class: 'dim none' }, !data ? 'Loading' : data.plain && tab === 'moves' ? 'Activity is not available right now.' : 'Nothing here yet.'));
   };
   const act = (n, t, f, cls = '') => h('button', { type: 'button', class: 'act ' + cls, onclick: f }, icon(n), h('span', {}, t));
-  const quick = h('input', { type: 'checkbox', role: 'switch', checked: S.buys, 'aria-label': 'Buy without asking', onchange: async () => { try { home(await call('settings', { buys: quick.checked })); } catch (e) { out.textContent = e.message; quick.checked = S.buys; } } });
   document.body.classList.add('home');
   show(top, h('div', { class: 'acts' }, act('down', 'Receive', () => receive(s)), act('up', 'Send', () => sendForm(s)), act('trade', 'Trade', () => chrome.tabs.create({ url: 'https://kasdeck.onrender.com/' }), 'main')), out,
-    h('section', { class: 'quick' + (S.buys ? ' on' : '') }, icon('bolt', 17), h('div', {}, h('b', {}, 'Buy without asking'), h('span', { class: 'dim n' }, S.buys ? `${kas(s.spent)} of ${S.perDay.toLocaleString('en-US')} KAS used today` : 'Off, every buy asks first')), h('label', { class: 'sw' }, quick), S.buys && h('progress', { class: 'bar', max: S.perDay, value: Math.min(S.perDay, Number(s.spent) / 1e8), 'aria-label': 'Used of the 24 hour limit' })), list);
+    sessionCard(s, out), list);
   paint();
   call('last').then((d) => { if (d && !data && mine === turn) { data = d; paint(); } }).catch(() => {});
   const fresh = () => call('worth').then((d) => { if (mine === turn) { out.textContent = ''; data = d; paint(); } }, (e) => { if (mine === turn) out.textContent = e.message; });
@@ -133,11 +153,9 @@ function receive(s) {
 }
 function options(s) {
   const S = s.settings, out = err(), change = async (set, undo) => { out.textContent = ''; try { options(await call('settings', set)); } catch (e) { out.textContent = e.message; undo?.(); } };
-  const num = (k, label) => { const i = h('input', { type: 'number', min: 1, value: S[k], inputmode: 'decimal', onchange: () => change({ [k]: i.value }, () => { i.value = S[k]; }) }); return h('label', { class: 'f' }, label, i); };
   const lockSel = h('select', { onchange: () => change({ lock: Number(lockSel.value) }) }, [[15, 'After 15 minutes'], [60, 'After 1 hour'], [240, 'After 4 hours'], [0, 'When the browser closes']].map(([v, t]) => h('option', { value: v }, t))); lockSel.value = S.lock;
   show(inner(s, 'Settings'), out,
-    h('section', { class: 'card' }, sw('Buy without asking', 'Quick buys on Kasdeck go through at once, up to your limits.', S.buys, (v) => change({ buys: v })), S.buys && h('div', { class: 'row' }, num('perTrade', 'One buy, KAS'), num('perDay', '24 hours, KAS')), S.buys && h('p', { class: 'dim n' }, `${kas(s.spent)} of ${S.perDay.toLocaleString('en-US')} KAS used in the last 24 hours`)),
-    h('section', { class: 'card' }, sw('Sell without asking', 'Sells on Kasdeck go through at once. There is no limit on size, so a hacked Kasdeck page could sell your coins at a bad price. The KAS would still come to you.', S.sells, (v) => change({ sells: v }))),
+    ways(S.mode, (k) => change({ mode: k })),
     h('section', { class: 'card' }, h('label', { class: 'f' }, 'Lock by itself', lockSel)),
     s.sites.length > 0 && h('section', { class: 'card' }, h('h2', {}, 'Connected sites'), s.sites.map((o) => h('div', { class: 'addr' }, h('span', {}, o.replace(/^https?:\/\//, '')), h('button', { type: 'button', class: 'btn mini', onclick: async () => options(await call('forget', { origin: o })) }, 'Disconnect')))),
     s.log.length > 0 && h('section', { class: 'card' }, h('h2', {}, 'Signed without asking'), h('ul', { class: 'log n' }, s.log.slice(0, 5).map((x) => h('li', {}, h('span', { class: 'dim' }, new Date(x.t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })), h('span', {}, x.kind === 'buy' ? `Buy, ${kas(x.k)} KAS` : 'Sell'))))),
@@ -164,15 +182,17 @@ function more(s) {
 async function question(id) {
   document.body.classList.add('ask'); const q = await call('pending', { id }); if (!q) { show(h('p', { class: 'dim' }, 'This request has ended.')); return; }
   setInterval(() => call('ping').catch(() => {}), 20_000); // keeps the wallet awake while you read
-  const host = q.origin.replace(/^https?:\/\//, ''), need = !q.live && q.kind !== 'connect', w = pass('Password'), out = err();
+  const host = q.origin.replace(/^https?:\/\//, ''), need = !q.live && !['connect', 'session'].includes(q.kind), w = pass('Password'), out = err();
   const yes = doing(q.kind === 'connect' ? 'Connect' : need ? 'Unlock and approve' : 'Approve', 'go', out, () => call('answer', { id, ok: true, password: w.i.value }).then(() => window.close()));
   yes.disabled = true; setTimeout(() => { yes.disabled = false; }, 700); onEnter(w.i, yes);
   const kids = [], S = q.seen;
-  if (q.kind === 'connect') kids.push(h('h1', {}, `Connect to ${host}?`), h('p', { class: 'dim' }, 'It will see your address and balance, and can ask for trades. Your limits decide what goes through without a question.'));
+  if (q.kind === 'connect') kids.push(h('h1', {}, `Connect to ${host}?`), h('p', { class: 'dim' }, 'It will see your address and balance, and can ask for trades. It cannot start a trading session without your password.'));
   if (q.kind === 'message') kids.push(h('h1', {}, 'Sign this message?'), h('p', { class: 'dim' }, `${host} asks. Signing a message is free and moves no money.`), h('div', { class: 'box' }, q.message));
   if (q.kind === 'trade') kids.push(h('h1', {}, S.kind === 'buy' && S.proven ? 'Approve this buy?' : S.kind === 'sell' && S.proven ? 'Approve this sell?' : 'Approve this trade?'),
     h('dl', {}, BigInt(S.kas) >= 0n ? [h('dt', {}, 'Leaves your wallet'), h('dd', { class: 'n' }, kas(S.kas, 4) + ' KAS')] : [h('dt', {}, 'Comes in'), h('dd', { class: 'n up' }, kas(-BigInt(S.kas), 4) + ' KAS')], S.kind === 'sell' && S.proven && [h('dt', {}, 'You get at least'), h('dd', { class: 'n' }, kas(S.minOut, 2) + ' KAS')], BigInt(S.fee) > 0n && S.proven && [h('dt', {}, 'Kasdeck fee'), h('dd', { class: 'n' }, kas(S.fee, 4) + ' KAS')], h('dt', {}, 'From'), h('dd', {}, host)),
     S.proven ? h('p', { class: 'dim' }, 'Checked: this trade pays out to your own wallet. ' + q.why) : h('p', { class: 'alert' }, q.why + (S.tokens ? ' It can also move your coins, so only approve a trade you just started.' : ' Only approve a trade you just started.')));
+  if (q.kind === 'session') { const f = sessionForm(q.settings), go = doing('Start session', 'go', out, () => call('answer', { id, ok: true, password: w.i.value, set: f.set() }).then(() => window.close())); w.i.addEventListener('keydown', (e) => { if (e.key === 'Enter') go.click(); });
+    show(h('h1', {}, 'Start a trading session?'), h('p', { class: 'dim' }, `This one signature lets ${host} trade for you inside these limits. Coins and KAS can only come back to this wallet.`), h('section', { class: 'card' }, f.el), w.el, out, go, h('button', { type: 'button', class: 'btn', onclick: () => call('answer', { id, ok: false }).finally(() => window.close()) }, 'No')); w.i.focus(); return; }
   show(...kids, need && w.el, out, yes, h('button', { type: 'button', class: 'btn', onclick: () => call('answer', { id, ok: false }).finally(() => window.close()) }, 'No')); if (need) w.i.focus();
 }
 

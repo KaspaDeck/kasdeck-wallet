@@ -7,14 +7,14 @@ import { readTx, sighash } from '../ext/lib/tx.js';
 import { look, auto } from '../ext/lib/policy.js';
 import { lastPush, pieces, print } from '../ext/lib/script.js';
 const dir = new URL('./samples/', import.meta.url), S = Object.fromEntries(readdirSync(dir).filter((f) => f.startsWith('kron-')).map((f) => [f.slice(5, -8), JSON.parse(gunzipSync(readFileSync(new URL(f, dir))))]));
-const ON = { buys: true, perTrade: 100, perDay: 500, sells: true }, HIS = '11'.repeat(32), his = '000020' + HIS + 'ac', read = (t) => readTx(JSON.stringify(t)), lk = (r) => '0000aa20' + hashHex(r) + '87', copy = (n) => structuredClone(S[n].tx);
-const refuse = (t, n, list = S[n].signInputs, pk = S[n].pk) => { const r = look(read(t), list, pk); assert.ok(!r.proven, 'should have been refused'); assert.ok(!auto(r, ON, []).yes); return r.why; };
+const ON = { from: 0, until: Infinity, perTrade: 100, budget: 500, sells: true, used: '0', count: 0 }, HIS = '11'.repeat(32), his = '000020' + HIS + 'ac', read = (t) => readTx(JSON.stringify(t)), lk = (r) => '0000aa20' + hashHex(r) + '87', copy = (n) => structuredClone(S[n].tx);
+const refuse = (t, n, list = S[n].signInputs, pk = S[n].pk) => { const r = look(read(t), list, pk); assert.ok(!r.proven, 'should have been refused'); assert.ok(!auto(r, ON).yes); return r.why; };
 const push = (h) => { const n = h.length / 2; return n < 76 ? hex([n]) + h : '4e' + hex(le(n, 4)) + h; };
 const reprogram = (x, f) => { const old = lastPush(x.signatureScript), now = f(old); x.signatureScript = x.signatureScript.slice(0, x.signatureScript.lastIndexOf(old)); x.signatureScript = x.signatureScript.slice(0, -((old.length / 2 < 65536 ? 3 : 5) * 2)) + push(now); x.utxo.scriptPublicKey = lk(now); assert.equal(lastPush(x.signatureScript), now); return now; };
 
 test('genuine direct KRON trades are recognised', () => {
   assert.ok(Object.keys(S).length >= 6);
-  for (const [n, s] of Object.entries(S)) { const t0 = performance.now(), r = look(read(s.tx), s.signInputs, s.pk), ms = performance.now() - t0; assert.equal(r.why, '', n); assert.equal(r.kind, s.side, n); assert.equal(r.minOut, BigInt(s.minOut), n); if (s.side === 'buy') assert.equal(r.kas, BigInt(s.debit)); assert.ok(auto(r, ON, []).yes, n); console.log(n, 'checked in', Math.round(ms), 'ms'); }
+  for (const [n, s] of Object.entries(S)) { const t0 = performance.now(), r = look(read(s.tx), s.signInputs, s.pk), ms = performance.now() - t0; assert.equal(r.why, '', n); assert.equal(r.kind, s.side, n); assert.equal(r.minOut, BigInt(s.minOut), n); if (s.side === 'buy') assert.equal(r.kas, BigInt(s.debit)); assert.ok(auto(r, ON).yes, n); console.log(n, 'checked in', Math.round(ms), 'ms'); }
 });
 test('the signature covers what the official toolkit says', async () => {
   const V = new URL('./vendor/kron/', import.meta.url), w = await import(new URL('kaspa.js', V)); w.initSync({ module: gunzipSync(readFileSync(new URL('kaspa.wasm.gz', V))) });

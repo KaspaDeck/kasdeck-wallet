@@ -1,8 +1,8 @@
 # Kasdeck Wallet
 
-A small Kaspa trading wallet for Chrome, made for [Kasdeck](https://kasdeck.onrender.com). Quick buys go through without a pop-up, inside limits you set.
+A small Kaspa trading wallet for Chrome, made for [Kasdeck](https://kasdeck.onrender.com). Sign every trade yourself, or sign once for a trading session and trade without pop-ups until it ends.
 
-**Test version 0.3.0. It has not had an outside security review. Only keep an amount in it that you can afford to lose.**
+**Test version 0.4.0. It has not had an outside security review. Only keep an amount in it that you can afford to lose.**
 
 ## How it keeps your money safe
 
@@ -13,13 +13,15 @@ A small Kaspa trading wallet for Chrome, made for [Kasdeck](https://kasdeck.onre
   - a direct KRON trade must put the KAS back into KRON's own curve or pool program, unchanged except for its stock counters, and the coins must end up with this wallet;
   - a sell must put exactly the coins you chose into the router and return the rest to this wallet. For KaspaRocket, KForge, KasForge and Kasseal coins the website sends the coin's details along, and the wallet only believes them when they give the exact fingerprint in the transaction;
   - network, launchpad and site fees are capped, and nothing may go anywhere else.
-- **Limits.** Buys are only automatic below your limit per buy and per 24 hours. Selling without asking is off until you switch it on.
+- **You choose how to trade.** While setting up you pick *Trading sessions* or *Sign every trade*. You can change it later in the settings.
+- **A session has hard limits.** It starts only with your password and has a fixed end (15 minutes, 1 hour or 4 hours), a total amount of KAS, a limit for one buy, and a choice whether selling is included. It lives only in the browser's memory. It ends when the time is up, when you press Stop, when the wallet locks and when the browser closes. The website can ask for a session or stop one, but it cannot start one or change its limits.
+- **Sells are checked against a second source.** Before a sell goes through without a click, the wallet asks kascov.io for the price of the coin. If the sell guarantees over 30% less, or the price cannot be checked, the wallet asks you first.
 - **Everything else asks first:** messages, unknown contract versions, swaps, and anything over a limit. Sending KAS always needs the password.
-- **It talks to these places only:** `api.kaspa.org` for your balance and payments, and Kasdeck for prices, coins and activity. To show those, it sends Kasdeck your public address while the wallet is open on screen. A test copy also looks for Kasdeck on your own computer (`localhost:4321`). Prices are only for show and have no say in what gets signed. Coin pictures are loaded from kascov.io, which can see which pictures are asked for. There is no tracking.
+- **It talks to these places only:** `api.kaspa.org` for your balance and payments, and Kasdeck for prices, coins and activity. To show those, it sends Kasdeck your public address while the wallet is open on screen. A test copy also looks for Kasdeck on your own computer (`localhost:4321`). Those prices are only for show and have no say in what gets signed. Coin pictures, and the price check before a sell in a session, come from kascov.io, which can see which coin is asked for. There is no tracking.
 
 ## What it cannot protect you from
 
-A hacked Kasdeck page could still make you buy a worthless coin, up to your limits. If you switch on selling without asking, it could sell your coins at a bad price. A virus on your computer can defeat any browser wallet.
+While a session runs, a hacked Kasdeck page could still make you buy a worthless coin, up to the KAS you gave that session. If selling is included, it could sell your coins without you wanting it, each time at up to 30% below the price at that moment. The KAS from it still comes to your wallet. Outside a session nothing is signed without your click. A virus on your computer can defeat any browser wallet.
 
 ## Check it yourself
 

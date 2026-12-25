@@ -6,7 +6,7 @@ export function worth({ kas = 0, usd = 0, line = [], coins = [] }) {
   return { total, coins: list, kasMove: then && usd ? usd / then - 1 : null, move: before > 0 ? total / before - 1 : null, gain: before > 0 ? total - before : null };
 }
 const SITES = ['https://kasdeck.onrender.com', 'http://localhost:4321'];
-const read = async (url) => { const r = await fetch(url, { signal: AbortSignal.timeout(20000), credentials: 'omit' }); if (!r.ok) throw new Error(String(r.status)); return r.json(); };
+const read = async (url, wait = 20000) => { const r = await fetch(url, { signal: AbortSignal.timeout(wait), credentials: 'omit' }); if (!r.ok) throw new Error(String(r.status)); return r.json(); };
 const good = (x) => Number.isFinite(x) && x >= 0;
 // Prices are only for showing. Nothing here has any say in what gets signed.
 export async function prices(address) {
@@ -15,3 +15,5 @@ export async function prices(address) {
     return { usd: d.usd, kas: d.kas, line: (Array.isArray(d.line) ? d.line : []).filter((x) => good(x?.[0]) && x[1] > 0).slice(-200), coins: (d.coins || []).filter((c) => good(c.amount) && good(c.price)).slice(0, 200), moves: (d.moves || []).slice(0, 25), at: Date.now() };
   } catch { return { usd: (await read('https://api.kaspa.org/info/price')).price, line: [], coins: [], moves: [], at: Date.now(), plain: true }; }
 }
+// The price of a coin right now, from kascov.io. This is asked apart from Kasdeck, so a hacked Kasdeck page cannot change the answer.
+export const priceNow = async (id) => (await read(`https://kascov.io/data/mainnet/token/${id}.json`, 4000)).market;

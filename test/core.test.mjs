@@ -7,7 +7,7 @@ import { mnemonicToSeedSync, entropyToMnemonic } from '../ext/vendor/scure-bip39
 import { wordlist } from '../ext/vendor/scure-bip39/wordlists/english.js';
 import { hex, unhex, schnorr, hash, hashHex, text } from '../ext/lib/bytes.js';
 import { readTx, sighash, signTx, signText } from '../ext/lib/tx.js';
-import { look, auto, terms, spent } from '../ext/lib/policy.js';
+import { look, auto, terms, newRun, running, fairSell } from '../ext/lib/policy.js';
 import { seal, open } from '../ext/lib/vault.js';
 import { plan, sign, weight } from '../ext/lib/net.js';
 import { l1 } from './vendor/braid.js';
@@ -15,7 +15,7 @@ const V = new URL('./vendor/kron/', import.meta.url), w = await import(new URL('
 w.initSync({ module: gunzipSync(readFileSync(new URL('kaspa.wasm.gz', V))) });
 const load = (n) => JSON.parse(readFileSync(new URL(`./samples/${n}.json`, import.meta.url))), S = { buy: load('buy'), sell: load('sell'), buykr: load('buykr') };
 const PK = 'b4f47d2fd2f8bc8106dd50b9b74fd219f2e0520bb95c196d69883d8da125913a', OTHER = '11'.repeat(32), read = (t) => readTx(JSON.stringify(t));
-const ON = { buys: true, perTrade: 100, perDay: 500, sells: true };
+const ON = { from: 0, until: Infinity, perTrade: 100, budget: 500, sells: true, used: '0', count: 0 };
 
 test('phrases follow the BIP39 standard', () => {
   const ph = 'abandon '.repeat(23) + 'art'; assert.equal(entropyToMnemonic(new Uint8Array(32), wordlist), ph);
@@ -40,7 +40,7 @@ test('what gets signed is exactly what Braid expects', () => {
   assert.ok(w.verifyMessage({ message: 'hi', signature: signText('hi', k.sk), publicKey: k.pk }));
 });
 test('genuine trades are recognised', () => {
-  for (const n of ['buy', 'buykr', 'sell']) { const r = look(read(S[n].tx), S[n].signInputs, PK); assert.equal(r.why, ''); assert.ok(r.proven, n); assert.equal(r.kas, BigInt(S[n].debit)); assert.equal(r.kind, n === 'sell' ? 'sell' : 'buy'); assert.ok(auto(r, ON, []).yes, n); }
+  for (const n of ['buy', 'buykr', 'sell']) { const r = look(read(S[n].tx), S[n].signInputs, PK); assert.equal(r.why, ''); assert.ok(r.proven, n); assert.equal(r.kas, BigInt(S[n].debit)); assert.equal(r.kind, n === 'sell' ? 'sell' : 'buy'); assert.ok(auto(r, ON).yes, n); }
 });
 // Rebuild a deposit with changed terms, the way an attacker who controls the website could.
 function forge(n, change) {
@@ -49,7 +49,7 @@ function forge(n, change) {
   tx.outputs.find((o) => o.scriptPublicKey === '0000' + old).scriptPublicKey = '0000' + l1.p2sh('6b' + state + SUFFIX); return tx;
 }
 const { SUFFIX } = await import('../ext/lib/router.js');
-const refuse = (tx, list = [0], pk = PK) => { const r = look(read(tx), list, pk); assert.ok(!r.proven, 'should have been refused'); assert.ok(!auto(r, ON, []).yes); return r.why; };
+const refuse = (tx, list = [0], pk = PK) => { const r = look(read(tx), list, pk); assert.ok(!r.proven, 'should have been refused'); assert.ok(!auto(r, ON).yes); return r.why; };
 test('attacks never get signed without asking', () => {
   const mine = '0000' + '20' + PK + 'ac', his = '0000' + '20' + OTHER + 'ac', put = (s, i, v) => s.slice(0, i) + v + s.slice(i + v.length);
   const b = () => structuredClone(S.buy.tx), why = [];
@@ -78,11 +78,18 @@ test('attacks never get signed without asking', () => {
   t = c(); const s0 = t.inputs[0].signatureScript; t.inputs[0].signatureScript = s0.slice(0, -40) + '00'.repeat(20); why.push(refuse(t, l));
   why.push(refuse(forge('sell', (s) => put(s, 2, OTHER)), l)); assert.ok(why.every(Boolean)); console.log(why.length + ' attacks refused');
 });
-test('limits hold', () => {
-  const r = look(read(S.buy.tx), [0], PK), now = Date.now(), k = (n, t = now) => ({ t, k: String(BigInt(n) * 100000000n) });
-  assert.ok(auto(r, { ...ON, perTrade: 25 }, []).yes); assert.ok(!auto(r, { ...ON, perTrade: 24.99 }, []).yes); assert.ok(!auto(r, { ...ON, buys: false }, []).yes);
-  assert.ok(auto(r, ON, [k(475)]).yes); assert.ok(!auto(r, ON, [k(476)]).yes); assert.ok(auto(r, ON, [k(476, now - 86400001)]).yes); assert.equal(spent([k(3), k(4)]), 700000000n);
-  assert.ok(!auto(look(read(S.sell.tx), S.sell.signInputs, PK), { ...ON, sells: false }, []).yes);
+test('a session holds to its limits', () => {
+  const r = look(read(S.buy.tx), S.buy.signInputs, PK), now = Date.now(), k = (n) => String(BigInt(n) * 100000000n), R = (x) => ({ ...newRun({ perTrade: 100, budget: 500, mins: 60, sells: true }, now), ...x }), no = (run, at = now) => { const a = auto(r, run, at); assert.ok(!a.yes); assert.ok(a.why); };
+  assert.ok(auto(r, R(), now).yes); no(null); no(undefined); no(R(), now + 3600_000); assert.ok(auto(r, R(), now + 3599_000).yes); no(R(), now - 3600_000); // over, or the clock was turned back
+  no(R({ perTrade: 24 })); assert.ok(auto(r, R({ used: k(475) }), now).yes); no(R({ used: k(476) })); no(R({ budget: 24 }));
+  const sell = look(read(S.sell.tx), S.sell.signInputs, PK); assert.ok(auto(sell, R(), now).yes); assert.ok(!auto(sell, R({ sells: false }), now).yes); assert.ok(!auto({ ...r, proven: false, why: 'x' }, R(), now).yes); assert.ok(!auto({ ...r, kind: 'swap' }, R(), now).yes);
+  for (const bad of [{ perTrade: 0 }, { perTrade: -1 }, { perTrade: 'x' }, { budget: 1e9 }, { budget: NaN }, { mins: 61 }, { mins: 1e9 }, { mins: undefined }, { perTrade: 501 }]) assert.throws(() => newRun({ perTrade: 100, budget: 500, mins: 60, sells: true, ...bad }));
+  assert.equal(newRun({ perTrade: 1, budget: 2, mins: 15, sells: 'yes' }).sells, false); assert.ok(running(R(), now) && !running(null));
+});
+test('sells far below the price ask', () => {
+  const seen = { coin: { id: 'a', raw: 1000n }, minOut: 100000n }, at = (p) => ({ spot_num_sompi: p * 10, spot_den: 10 });
+  assert.ok(fairSell(seen, at(100)).yes); assert.ok(fairSell(seen, at(142)).yes); assert.match(fairSell(seen, at(200)).why, /50% less/); assert.ok(!fairSell(seen, at(100000)).yes);
+  for (const bad of [null, undefined, {}, 'x', at(0), at(-1), { spot_num_sompi: 1, spot_den: 0 }, { spot_num_sompi: 'x', spot_den: 1 }]) assert.ok(!fairSell(seen, bad).yes); assert.ok(!fairSell({ minOut: 5n }, at(1)).yes);
 });
 test('the locked box opens only with its password', async () => {
   const v = await seal('secret words', 'correct horse'); assert.ok(!JSON.stringify(v).includes('secret')); assert.equal(await open(v, 'correct horse'), 'secret words');

@@ -2,27 +2,40 @@
 import { goodPhrase, keysOf, tidy } from './lib/keys.js';
 import { open as unseal, seal } from './lib/vault.js';
 import { readTx, signText, signTx } from './lib/tx.js';
-import { auto, DEFAULTS, kas, look, spent } from './lib/policy.js';
+import { auto, DEFAULTS, fairSell, look, newRun, running } from './lib/policy.js';
 import * as net from './lib/net.js';
-import { prices } from './lib/worth.js';
+import { priceNow, prices } from './lib/worth.js';
 
 const SITES = ['https://kasdeck.onrender.com', 'http://localhost:4321'], HOME = chrome.runtime.getURL('');
 const local = chrome.storage.local, session = chrome.storage.session;
 local.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' });
 const get = async (k, d) => (await local.get(k))[k] ?? d;
 const fail = (message, code = -1) => { throw Object.assign(new Error(message), { code }); };
-const settings = async () => ({ ...DEFAULTS, ...(await get('settings', {})) });
+async function settings() {
+  const s = await get('settings', {}); // the first versions had two switches instead of sessions
+  return { ...DEFAULTS, ...(!s.mode && { mode: s.buys || s.sells ? 'session' : 'ask', ...(s.perDay && { budget: s.perDay }) }), ...Object.fromEntries(Object.keys(DEFAULTS).filter((k) => s.mode || ['perTrade', 'lock'].includes(k)).filter((k) => s[k] !== undefined).map((k) => [k, s[k]])) };
+}
+
+/* ---------- the trading session ---------- */
+const run = async () => { const { run: r } = await session.get('run'); return running(r) && r.from !== over ? r : null; };
+const shown = async () => { const r = await run(), s = await settings(); return { offered: s.mode === 'session', running: r ? { until: r.until, perTrade: r.perTrade, budget: r.budget, used: Number(BigInt(r.used)) / 1e8, sells: r.sells, count: r.count } : null }; };
+const tellRun = async () => tellPages('session', await shown());
+async function startRun(set) { const r = newRun(set); await session.set({ run: r }); chrome.alarms.create('run', { when: r.until + 200 }); tellRun(); }
+// A trade being signed at this very moment must not write a stopped session back, so it is removed again behind it.
+let over = 0;
+async function endRun() { const { run: r } = await session.get('run'); if (!r) return false; over = r.from; await session.remove('run'); chrome.alarms.clear('run'); inLine(async () => { if ((await session.get('run')).run?.from === r.from) await session.remove('run'); }); return true; }
+async function stopRun() { if (await endRun()) { await key(); tellRun(); } }
 
 /* ---------- locked and unlocked ---------- */
 async function key() {
   const { live } = await session.get('live');
   if (!live) return null;
-  if (live.until && Date.now() > live.until) { await lock(); return null; }
+  if (live.until && Date.now() > live.until && !(await run())) { await lock(); return null; } // a session keeps the wallet open until it ends
   return live;
 }
 async function touch(k) { const m = (await settings()).lock, until = m ? Date.now() + m * 60_000 : 0; await session.set({ live: { sk: k.sk, until } }); if (m) chrome.alarms.create('lock', { when: until + 500 }); else chrome.alarms.clear('lock'); }
-async function lock() { await session.remove('live'); chrome.alarms.clear('lock'); }
-chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'lock') key(); });
+async function lock() { const had = await endRun(); await session.remove('live'); chrome.alarms.clear('lock'); if (had) tellRun(); }
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === 'lock') key(); if (a.name === 'run') stopRun(); });
 async function phraseWith(password) { return unseal((await get('vault')) || fail('There is no wallet yet.'), password); }
 async function unlock(password) { const k = keysOf(await phraseWith(password)); if (k.pk !== (await get('me')).pk) fail('This wallet file does not match its address.'); await touch(k); return k; }
 
@@ -53,7 +66,10 @@ async function site(origin, method, p) {
   }
   if (!known) fail('Connect Kasdeck Wallet first.', 4100);
   if (method === 'getPublicKey') return me.pk;
-  if (method === 'disconnect') { await local.set({ sites: sites.filter((s) => s !== origin) }); return true; }
+  if (method === 'getSession') return shown();
+  if (method === 'stopSession') { await stopRun(); return shown(); }
+  if (method === 'startSession') { if ((await settings()).mode !== 'session') fail('Trading sessions are switched off. You can switch them on in the settings of Kasdeck Wallet.'); if (!(await run())) await ask({ kind: 'session', origin }); return shown(); }
+  if (method === 'disconnect') { await stopRun(); await local.set({ sites: sites.filter((s) => s !== origin) }); return true; }
   if (method === 'signMessage') {
     const m = p?.message; if (typeof m !== 'string' || !m || m.length > 2000) fail('That message cannot be signed.');
     await ask({ kind: 'message', origin, message: m }); return signText(m, (await key() || fail('The wallet is locked.')).sk);
@@ -63,10 +79,13 @@ async function site(origin, method, p) {
     if (!list.length || new Set(list).size !== list.length || list.some((i) => !Number.isInteger(i) || !tx.ins[i])) fail('The trade did not say clearly what to sign.');
     const seen = look(tx, list, me.pk, p.notes);
     const quick = await inLine(async () => {
-      const live = await key(), a = auto(seen, await settings(), await get('log', []));
-      if (!live) return { why: 'The wallet is locked.' };
-      if (!a.yes) return a;
-      if (seen.kind === 'buy') await note('buy', seen.kas); else await note('sell', 0n);
+      if (!(await key())) return { why: 'The wallet is locked.' };
+      const a = auto(seen, await run()); if (!a.yes) return a;
+      if (seen.kind === 'sell') { const f = fairSell(seen, await priceNow(seen.coin.id).catch(() => null)); if (!f.yes) return f; }
+      // Read again: the session may have been stopped while the price was looked up.
+      const live = await key(), r = await run(), b = auto(seen, r); if (!live) return { why: 'The wallet is locked.' }; if (!b.yes) return b;
+      await session.set({ run: { ...r, used: String(BigInt(r.used) + (seen.kind === 'buy' ? seen.kas : 0n)), count: r.count + 1 } }); tellRun();
+      await note(seen.kind, seen.kind === 'buy' ? seen.kas : 0n);
       await touch(live); return { signed: signTx(tx, list, live.sk) };
     });
     if (quick.signed) return JSON.stringify(quick.signed);
@@ -81,7 +100,7 @@ const plain = (n) => { const m = /^(\d{1,11})(?:[.,](\d{1,8}))?$/.exec(String(n)
 const planned = async (to, amount) => { const me = await get('me'), script = '20' + me.pk + 'ac', [list, per] = await Promise.all([net.coins(me.address, script), net.rate()]); return net.plan(list, String(to).trim(), amount === 'max' ? null : plain(amount), script, per); };
 const tellPages = async (name, data) => { for (const t of await chrome.tabs.query({})) chrome.tabs.sendMessage(t.id, { to: 'page', name, data }).catch(() => {}); };
 const ui = {
-  async state() { const log = await get('log', []); return { me: await get('me', null), hidden: await get('hidden', false), live: !!(await key()), settings: await settings(), sites: await get('sites', []), spent: String(spent(log)), log: log.filter((x) => Date.now() - x.t < 86_400_000).slice(0, 20) }; },
+  async state() { const log = await get('log', []); return { me: await get('me', null), hidden: await get('hidden', false), live: !!(await key()), settings: await settings(), sites: await get('sites', []), run: await run(), log: log.filter((x) => Date.now() - x.t < 86_400_000).slice(0, 20) }; },
   async create({ phrase, password, set }) {
     if (await get('vault')) fail('There is already a wallet here.'); if (String(password).length < 10) fail('Use a password of at least 10 characters.'); if (!goodPhrase(phrase)) fail('That recovery phrase is not valid. Check the words and their order.');
     const k = keysOf(phrase), vault = await seal(tidy(phrase), password); if (keysOf(await unseal(vault, password)).pk !== k.pk) fail('The wallet could not be saved safely. Try again.');
@@ -90,14 +109,18 @@ const ui = {
   async unlock({ password }) { await unlock(password); return ui.state(); },
   async lock() { await lock(); return ui.state(); },
   async settings(s) {
-    const now = await settings(), n = (v, d) => { const x = Number(v); return v === undefined ? d : Number.isFinite(x) && x > 0 && x <= 10_000_000 ? Math.round(x * 100) / 100 : fail('Limits must be a number above 0.'); };
-    const next = { buys: s.buys === undefined ? now.buys : !!s.buys, sells: s.sells === undefined ? now.sells : !!s.sells, perTrade: n(s.perTrade, now.perTrade), perDay: n(s.perDay, now.perDay), lock: [0, 15, 60, 240].includes(s.lock) ? s.lock : now.lock };
-    if (next.perDay < next.perTrade) fail('The 24 hour limit cannot be smaller than the limit for one buy.');
-    await local.set({ settings: next }); const k = await key(); if (k) await touch(k); return ui.state();
+    const now = await settings(), next = { ...now, mode: ['ask', 'session'].includes(s.mode) ? s.mode : now.mode, lock: [0, 15, 60, 240].includes(s.lock) ? s.lock : now.lock };
+    await local.set({ settings: next }); if (next.mode === 'ask') await stopRun(); const k = await key(); if (k) await touch(k); tellRun(); return ui.state();
   },
+  // Starting a session is the one signature, so it always takes the password. The limits are kept as the suggestion for next time.
+  async start({ password, set }) {
+    const now = await settings(); if (now.mode !== 'session') fail('Trading sessions are switched off in the settings.');
+    const r = newRun(set || {}); await unlock(password); await startRun(set); await local.set({ settings: { ...now, perTrade: r.perTrade, budget: r.budget, mins: r.mins, sells: r.sells } }); return ui.state();
+  },
+  async stop() { await stopRun(); return ui.state(); },
   async reveal({ password }) { return phraseWith(password); },
   async remove({ password }) { await phraseWith(password); await lock(); await local.clear(); tellPages('accountsChanged', []); return ui.state(); },
-  async forget({ origin }) { await local.set({ sites: (await get('sites', [])).filter((s) => s !== origin) }); tellPages('accountsChanged', []); return ui.state(); },
+  async forget({ origin }) { await stopRun(); await local.set({ sites: (await get('sites', [])).filter((s) => s !== origin) }); tellPages('accountsChanged', []); return ui.state(); },
   async worth() { // the balance itself comes from the Kaspa network, the rest is only for show
     const me = await get('me'), [own, d] = await Promise.all([net.balance(me.address).then(String, () => null), prices(me.address).catch(() => null)]);
     if (own === null && !d) fail('No reply from the Kaspa network. Try again.');
@@ -110,9 +133,10 @@ const ui = {
   async plan({ dest, amount }) { const p = await planned(dest, amount); return { sends: String(p.sends), fee: String(p.fee) }; },
   // The amount and fee shown on screen are sent back, and anything different is refused.
   async send({ dest, amount, password, sends, fee }) { const k = keysOf(await phraseWith(password)), p = await planned(dest, amount); if (String(p.sends) !== sends || p.fee > BigInt(fee) * 2n) fail('Your balance changed. Check the amount and try again.'); return net.send(net.sign(p, k.sk)); },
-  async pending({ id }) { const w = waiting.get(id); return w ? { ...w.what, live: !!(await key()) } : null; },
-  async answer({ id, ok, password }) {
+  async pending({ id }) { const w = waiting.get(id); return w ? { ...w.what, settings: await settings(), live: !!(await key()) } : null; },
+  async answer({ id, ok, password, set }) {
     if (!waiting.has(id)) fail('This request has ended.');
+    if (ok && waiting.get(id).what.kind === 'session') { await ui.start({ password, set }); settle(id, true); return true; }
     if (ok && waiting.get(id).what.kind !== 'connect') { const k = await key(); if (k) await touch(k); else await unlock(password); }
     settle(id, !!ok); return true;
   },

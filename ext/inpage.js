@@ -11,9 +11,9 @@
     if (m.error) p.no(Object.assign(new Error(m.error.message), { code: m.error.code })); else p.yes(m.result);
   });
   Object.defineProperty(window, 'kasdeck', { value: Object.freeze({
-    isKasdeck: true, version: '0.2.0',
+    isKasdeck: true, version: '0.3.0',
     requestAccounts: () => ask('requestAccounts'), getAccounts: () => ask('getAccounts'), getPublicKey: () => ask('getPublicKey'), getNetwork: async () => 'kaspa_mainnet',
-    signPskt: (p) => ask('signPskt', { txJsonString: p?.txJsonString, signInputs: p?.options?.signInputs }), signMessage: (m) => ask('signMessage', { message: m }), disconnect: () => ask('disconnect'),
+    signPskt: (p) => ask('signPskt', { txJsonString: p?.txJsonString, signInputs: p?.options?.signInputs, notes: p?.notes }), signMessage: (m) => ask('signMessage', { message: m }), disconnect: () => ask('disconnect'),
     on: (name, f) => { (heard[name] ??= new Set()).add(f); }, removeListener: (name, f) => { heard[name]?.delete(f); },
   }) });
 })();

@@ -61,7 +61,7 @@ async function site(origin, method, p) {
   if (method === 'signPskt') {
     const tx = readTx(p?.txJsonString), list = (Array.isArray(p.signInputs) ? p.signInputs : []).map((x) => (x && (x.sighashType ?? 1) === 1 ? x.index : -1));
     if (!list.length || new Set(list).size !== list.length || list.some((i) => !Number.isInteger(i) || !tx.ins[i])) fail('The trade did not say clearly what to sign.');
-    const seen = look(tx, list, me.pk);
+    const seen = look(tx, list, me.pk, p.notes);
     const quick = await inLine(async () => {
       const live = await key(), a = auto(seen, await settings(), await get('log', []));
       if (!live) return { why: 'The wallet is locked.' };

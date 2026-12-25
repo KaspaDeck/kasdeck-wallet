@@ -13,6 +13,11 @@ const FEE = '114d4cf8ac3f67efec57bce0ead8fc5aa8a7b0368ab55bb688cdaa61f199001c';
 const TOKENS = [
   [1, '3d689d6273b7631e69f672d5ca744cb266ae997b04974196439858675cc04fe1', 34n, 11312n], [1, '734850b0af0aeef49f009167bf9ddd238fd8c5cdbe214234f97181ac6f5cc498', 34n, 3885n],
   [2, '2ed46a7edf5b168e67dba56998c58255235bebac436940a85115ca31d5c559f2', 0n, 2387n], [1, 'da96d352c404ad7835bc9857b9ae54ae634f41f83a837a5c913ab58cb9f0dec7', 34n, 7068n]];
+// The other launchpads' coins (KaspaRocket, KasForge and Kasseal, KForge): how their program starts, and the fingerprint of what follows the coin's own details.
+const PADS = {
+  '3d689d6273b7631e69f672d5ca744cb266ae997b04974196439858675cc04fe1': ['6b20ff3ae732e3a2819bf9181f5aed6b1e9d0f7abea70a1dd655b8e777cbcbd2422b', 'b361e9dec692209f6ad5e086f09041cc06476c2642d3c0a3e2321c9341ce81a7'],
+  '734850b0af0aeef49f009167bf9ddd238fd8c5cdbe214234f97181ac6f5cc498': ['6b209703112ee6e3555107cd168858992b77d3b74f655205b2b463b1f9ec2ec73cf7', '4f3c7aea48bde5ab8468fe4bbf0b1861758e776972af453a73805fa75d4db508'],
+  'da96d352c404ad7835bc9857b9ae54ae634f41f83a837a5c913ab58cb9f0dec7': ['6b203c1a50add31375a61341f0e041c5eb35ba122684894d37fea8270441088c8564', '045d189472ac1e5ec545a6f68ed4ba81c9166e482754bdb41d92d7afe5b57ea0'] };
 const KRON_CODE = '7dc133ff0889fd856c8c92d671a06f8851093097ee4b132f86f7d1f6bccc9642';
 const FIELDS = [['recipient', 32], ['refund', 32], ['outKind', 8], ['outId', 32], ['outTpl', 32], ['outPre', 8], ['outSuf', 8], ['minOut', 8], ['inKind', 8], ['inId', 32], ['inTpl', 32], ['inPre', 8], ['inSuf', 8], ['inAmount', 8], ['feePk', 32], ['fee', 8], ['braidFee', 8], ['midMin', 8], ['deadline', 8], ['intent', 32], ['tkFloor', 8]];
 const locked = (redeem) => 'aa20' + hashHex(redeem) + '87';
@@ -34,6 +39,15 @@ export function terms(tx) {
 const n8 = (n) => hex(le(n, 8));
 const note = (owner, form, amount, code) => locked('20' + owner + '01' + form + '08' + n8(amount) + '0100' + code);
 const NOTE = /^20([0-9a-f]{64})01(0[0-3])08([0-9a-f]{16})0100([0-9a-f]+)$/, P2PK = /^20[0-9a-f]{64}ac$/;
+
+// These coins only show a fingerprint in the transaction. The website sends the details along (`told`), and they count only when they give that exact fingerprint.
+const PAD = /^([0-9a-f]{68})08([0-9a-f]{16})20([0-9a-f]{64})01([0-9a-f]{2})01([0-9a-f]{2})20([0-9a-f]{64})20([0-9a-f]{64})([0-9a-f]+)$/;
+const padNote = (head, owner, form, amount, code) => locked(head + '08' + n8(amount) + '20' + owner + '01' + form + '010020' + ZERO + '20' + ZERO + code);
+function details(told, most) {
+  const m = new Map(); if (!Array.isArray(told)) return m;
+  for (const d of told.slice(0, most)) if (typeof d === 'string' && d.length <= 40_000 && d.length % 2 === 0 && /^[0-9a-f]+$/.test(d)) m.set(locked(d), d);
+  return m;
+}
 
 // A trade made directly on a KRON curve or pool. Accepted only when the KAS lands back in KRON's own published program,
 // with the same rules as before, and the tokens end up with this wallet.
@@ -83,7 +97,7 @@ function direct(tx, signs, pk, r, own, sum) {
 }
 
 // What a transaction does, seen from this wallet.
-export function look(tx, list, pk) {
+export function look(tx, list, pk, told) {
   const mine = '20' + pk + 'ac', own = (x) => x.v === 0 && x.spk === mine;
   const sum = (a) => a.reduce((n, x) => n + x.amount, 0n), signs = new Set(list);
   const out = sum(tx.ins.filter(own)) - sum(tx.outs.filter((o) => own(o) && !o.cov));
@@ -107,16 +121,26 @@ export function look(tx, list, pk) {
     return { ...r, proven: true };
   }
   if (r.kind === 'sell') {
-    if (t.inKind !== 2n || t.inTpl !== TOKENS[2][1] || t.inPre || t.inSuf !== 2387n) return no('Sells of this kind of coin always need your click.');
+    const kron = t.inKind === 2n && t.inTpl === TOKENS[2][1] && !t.inPre && t.inSuf === 2387n, pad = !kron && known(t.inKind, t.inTpl, t.inPre, t.inSuf) && Object.hasOwn(PADS, t.inTpl) ? PADS[t.inTpl] : null;
+    if (!kron && !pad) return no('This coin uses an unknown contract.');
+    const says = pad ? details(told, tx.ins.length) : null;
     let have = 0n, code = ''; const from = new Set();
     for (const [i, x] of tx.ins.entries()) {
       if (own(x)) continue;
+      if (pad) {
+        const d = !x.v && says.get(x.spk); if (!d) return no('Kasdeck did not say which coins this sells. Refresh the page and try again.');
+        const m = PAD.exec(d), lent = m && parseInt(m[5], 16); // some coins carry a mark from the launchpad's curve; they are still this wallet's to sell
+        if (!m || m[1] !== pad[0] || m[3] !== pk || m[4] !== '00' || lent > 3 || (!lent && m[6] !== ZERO) || m[7] !== ZERO || hashHex(m[8]) !== pad[1] || !signs.has(i)) return no('This sell uses a token the wallet cannot check.');
+        code = m[8]; have += lnum(m[2]); from.add(i); continue;
+      }
       const m = /^20([0-9a-f]{64})010308([0-9a-f]{16})0100([0-9a-f]+)$/.exec(lastPush(x.sig));
       if (!m || x.v || locked(m[0]) !== x.spk || m[1] !== pk || hashHex(m[3]) !== KRON_CODE || signs.has(i)) return no('This sell uses a token the wallet cannot check.');
       code = m[3]; have += lnum(m[2]); from.add(i);
     }
     if (!from.size || have < t.inAmount) return no('This sell does not add up.');
-    const want = [note(t.hash, '01', t.inAmount, code)]; if (have > t.inAmount) want.push(note(pk, '03', have - t.inAmount, code));
+    const make = (owner, wallet, n) => (pad ? padNote(pad[0], owner, wallet ? '00' : '03', n, code) : note(owner, wallet ? '03' : '01', n, code));
+    const want = [make(t.hash, false, t.inAmount)]; if (have > t.inAmount) want.push(make(pk, true, have - t.inAmount));
+    if (pad && (t.inAmount <= 0n || t.coin.amount > t.fee + t.braidFee + 2n * KAS)) return no('This sell costs too much for what it guarantees.');
     for (const o of tx.outs) {
       if (o === t.coin || (own(o) && !o.cov)) continue;
       const k = o.cov && o.v === 0 && o.cov.id === t.inId && from.has(o.cov.auth) && o.amount <= KAS / 2n ? want.indexOf(o.spk) : -1;

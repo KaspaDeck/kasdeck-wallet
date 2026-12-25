@@ -2,7 +2,7 @@
 
 A small Kaspa trading wallet for Chrome, made for [Kasdeck](https://kasdeck.onrender.com). Quick buys go through without a pop-up, inside limits you set.
 
-**Test version 0.2.0. It has not had an outside security review. Only keep an amount in it that you can afford to lose.**
+**Test version 0.3.0. It has not had an outside security review. Only keep an amount in it that you can afford to lose.**
 
 ## How it keeps your money safe
 
@@ -11,6 +11,7 @@ A small Kaspa trading wallet for Chrome, made for [Kasdeck](https://kasdeck.onre
 - **It does not trust the website.** Before signing without asking, the wallet reads the transaction itself:
   - a routed trade must be locked to the known Braid router program, with this wallet as the receiver and the refund address;
   - a direct KRON trade must put the KAS back into KRON's own curve or pool program, unchanged except for its stock counters, and the coins must end up with this wallet;
+  - a sell must put exactly the coins you chose into the router and return the rest to this wallet. For KaspaRocket, KForge, KasForge and Kasseal coins the website sends the coin's details along, and the wallet only believes them when they give the exact fingerprint in the transaction;
   - network, launchpad and site fees are capped, and nothing may go anywhere else.
 - **Limits.** Buys are only automatic below your limit per buy and per 24 hours. Selling without asking is off until you switch it on.
 - **Everything else asks first:** messages, unknown contract versions, swaps, and anything over a limit. Sending KAS always needs the password.
@@ -18,7 +19,7 @@ A small Kaspa trading wallet for Chrome, made for [Kasdeck](https://kasdeck.onre
 
 ## What it cannot protect you from
 
-A hacked Kasdeck page could still make you buy a worthless coin, up to your limits. If you switch on selling without asking, it could sell your KRON coins at a bad price. A virus on your computer can defeat any browser wallet.
+A hacked Kasdeck page could still make you buy a worthless coin, up to your limits. If you switch on selling without asking, it could sell your coins at a bad price. A virus on your computer can defeat any browser wallet.
 
 ## Check it yourself
 

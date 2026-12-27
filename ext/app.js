@@ -137,7 +137,7 @@ function home(s) {
   };
   const act = (n, t, f, cls = '') => h('button', { type: 'button', class: 'act ' + cls, onclick: f }, icon(n), h('span', {}, t));
   document.body.classList.add('home');
-  show(top, h('div', { class: 'acts' }, act('down', 'Receive', () => receive(s)), act('up', 'Send', () => sendForm(s)), act('trade', 'Trade', () => chrome.tabs.create({ url: 'https://kasdeck.onrender.com/' }), 'main')), out,
+  show(top, h('div', { class: 'acts' }, act('down', 'Receive', () => receive(s)), act('up', 'Send', () => sendForm(s)), act('trade', 'Trade', () => chrome.tabs.create({ url: 'https://kasdeck.com/' }), 'main')), out,
     sessionCard(s, out), list);
   paint();
   call('last').then((d) => { if (d && !data && mine === turn) { data = d; paint(); } }).catch(() => {});

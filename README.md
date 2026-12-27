@@ -2,7 +2,7 @@
 
 A small Kaspa trading wallet for Chrome, made for [Kasdeck](https://kasdeck.com). Sign every trade yourself, or sign once for a trading session and trade without pop-ups until it ends.
 
-**Test version 0.4.2. It has not had an outside security review. Only keep an amount in it that you can afford to lose.**
+**Test version 0.4.3. It has not had an outside security review. Only keep an amount in it that you can afford to lose.**
 
 ## How it keeps your money safe
 

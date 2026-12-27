@@ -7,7 +7,7 @@ import { facts } from './lib/facts.js';
 import * as net from './lib/net.js';
 import { priceNow, prices } from './lib/worth.js';
 
-const SITES = ['https://kasdeck.com', 'https://kasdeck.onrender.com'], HOME = chrome.runtime.getURL('');
+const SITES = ['https://kasdeck.com'], HOME = chrome.runtime.getURL('');
 const local = chrome.storage.local, session = chrome.storage.session;
 local.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' });
 const get = async (k, d) => (await local.get(k))[k] ?? d;

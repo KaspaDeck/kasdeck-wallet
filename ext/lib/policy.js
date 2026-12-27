@@ -38,6 +38,9 @@ export function terms(tx) {
 }
 const n8 = (n) => hex(le(n, 8));
 const note = (owner, form, amount, code) => locked('20' + owner + '01' + form + '08' + n8(amount) + '0100' + code);
+// A signature does not cover what the website says about coins the wallet does not sign for, nor which token a coin is. Those are listed here,
+// and nothing is signed without asking until the network itself has confirmed every one of them (see facts.js).
+const claim = (x, id = null) => ({ txid: x.txid, index: x.index, amount: x.amount, spk: x.spk, id });
 const NOTE = /^20([0-9a-f]{64})01(0[0-3])08([0-9a-f]{16})0100([0-9a-f]+)$/, P2PK = /^20[0-9a-f]{64}ac$/;
 
 // These coins only show a fingerprint in the transaction. The website sends the details along (`told`), and they count only when they give that exact fingerprint.
@@ -63,11 +66,11 @@ function direct(tx, signs, pk, r, own, sum) {
   const token = outs[0]?.cov?.id, house = back.cov.id; if (!token || token === house) return no(odd);
   if (st[1] !== house || st[2] !== '02' || !KRON_CODES.includes(hashHex(st[4]))) return no('This trade uses a token the wallet cannot check.');
   // Every other coin going in must be this wallet's own.
-  let mine = 0n, plain = 0; const from = new Set([1]);
+  let mine = 0n, plain = 0; const from = new Set([1]), check = [claim(home), claim(stock)];
   for (const [k, x] of rest.entries()) {
     const i = k + 2; if (own(x)) { if (!signs.has(i)) return no('Part of this trade is not covered by your signature.'); plain++; continue; }
     const m = NOTE.exec(lastPush(x.sig)); if (!m || x.v || locked(m[0]) !== x.spk || m[1] !== pk || m[2] !== '03' || m[4] !== st[4] || signs.has(i)) return no('This trade also touches coins or tokens it should not.');
-    mine += lnum(m[3]); from.add(i);
+    mine += lnum(m[3]); from.add(i); check.push(claim(x, token));
   }
   if (!plain || signs.size !== plain) return no('The trade did not say clearly what to sign.');
   // Where everything goes. KRON takes its fees as small plain payments; the wallet caps them together with Kasdeck's.
@@ -93,7 +96,7 @@ function direct(tx, signs, pk, r, own, sum) {
   if (net < 0n || net > KAS) return no('The network fee is unusually high.');
   const cap = (size * 6n) / 100n; if (size <= 0n || fees > (cap > (KAS * 3n) / 4n ? cap : (KAS * 3n) / 4n) || site * 50n > size) return no('The fees are unusually high.');
   if (!buying && r.kas >= 0n) return no('This sell does not bring you any KAS.');
-  return { ...r, kind: buying ? 'buy' : 'sell', coin: { id: token, raw: buying ? get - mine : mine - get }, fee: site, minOut: buying ? get - mine : -r.kas, proven: true };
+  return { ...r, kind: buying ? 'buy' : 'sell', coin: { id: token, raw: buying ? get - mine : mine - get }, fee: site, minOut: buying ? get - mine : -r.kas, check, proven: true };
 }
 
 // What a transaction does, seen from this wallet.
@@ -101,11 +104,11 @@ export function look(tx, list, pk, told) {
   const mine = '20' + pk + 'ac', own = (x) => x.v === 0 && x.spk === mine;
   const sum = (a) => a.reduce((n, x) => n + x.amount, 0n), signs = new Set(list);
   const out = sum(tx.ins.filter(own)) - sum(tx.outs.filter((o) => own(o) && !o.cov));
-  const r = { kind: 'other', kas: out, fee: 0n, minOut: null, proven: false, why: '', tokens: tx.ins.some((x) => !own(x)) };
+  const r = { kind: 'other', kas: out, fee: 0n, minOut: null, proven: false, why: '', check: [], deadline: null, checked: false, tokens: tx.ins.some((x) => !own(x)) };
   const no = (why) => ({ ...r, why });
   const t = terms(tx);
   if (!t) return direct(tx, signs, pk, r, own, sum);
-  r.kind = t.inKind === 0n ? 'buy' : t.outKind === 0n ? 'sell' : 'swap'; r.fee = t.fee; r.minOut = t.minOut;
+  r.kind = t.inKind === 0n ? 'buy' : t.outKind === 0n ? 'sell' : 'swap'; r.fee = t.fee; r.minOut = t.minOut; r.deadline = t.deadline;
   if (t.recipient !== pk || t.refund !== pk) return no('This trade pays somebody else.');
   if (tx.sub !== '0'.repeat(40) || tx.gas || tx.lock || tx.ins.some((x) => x.seq)) return no('This trade carries unusual settings.');
   if (t.minOut <= 0n) return no('This trade does not guarantee you anything back.');
@@ -149,7 +152,7 @@ export function look(tx, list, pk, told) {
     }
     if (want.length) return no('Your leftover tokens do not come back in this sell.');
     if (t.fee * 50n > t.minOut || t.braidFee * 50n > t.minOut || out > t.minOut) return no('This sell costs too much for what it guarantees.');
-    return { ...r, coin: { id: t.inId, raw: t.inAmount }, proven: true };
+    return { ...r, coin: { id: t.inId, raw: t.inAmount }, check: [...from].map((i) => claim(tx.ins[i], t.inId)), proven: true };
   }
   return no('Swaps between two coins always need your click.');
 }
@@ -170,6 +173,7 @@ export const running = (run, now = Date.now()) => !!run && now >= run.from - 60_
 // May this be signed without asking? Returns { yes } or { why }.
 export function auto(seen, run, now = Date.now()) {
   if (!seen.proven) return { why: seen.why };
+  if (!seen.checked) return { why: 'The coins in this trade have not been checked with the Kaspa network.' };
   if (!run) return { why: 'No trading session is running.' };
   if (!running(run, now)) return { why: 'Your trading session has ended.' };
   if (seen.kind === 'sell') return run.sells ? { yes: true } : { why: 'This session is for buying only.' };

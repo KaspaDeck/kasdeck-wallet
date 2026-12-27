@@ -5,7 +5,7 @@ export function worth({ kas = 0, usd = 0, line = [], coins = [] }) {
   const total = now * usd, before = then ? was * then : null;
   return { total, coins: list, kasMove: then && usd ? usd / then - 1 : null, move: before > 0 ? total / before - 1 : null, gain: before > 0 ? total - before : null };
 }
-const SITES = ['https://kasdeck.onrender.com', 'http://localhost:4321'];
+const SITES = ['https://kasdeck.com', 'http://localhost:4321'];
 const read = async (url, wait = 20000) => { const r = await fetch(url, { signal: AbortSignal.timeout(wait), credentials: 'omit' }); if (!r.ok) throw new Error(String(r.status)); return r.json(); };
 const good = (x) => Number.isFinite(x) && x >= 0;
 // Prices are only for showing. Nothing here has any say in what gets signed.

@@ -14,8 +14,8 @@ import { toAddress } from '../ext/lib/keys.js';
 import { gunzipSync } from 'node:zlib';
 // The published wallet only knows the real site. This test uses a copy that also accepts the site on this computer.
 const EXT = join(mkdtempSync(join(tmpdir(), 'kdw-ext-')), 'ext'); cpSync(new URL('../ext', import.meta.url), EXT, { recursive: true });
-for (const [f, was, now] of [['background.js', "'https://kasdeck.onrender.com']", "'https://kasdeck.onrender.com', 'http://localhost:4321']"], ['inpage.js', "'https://kasdeck.onrender.com']", "'https://kasdeck.onrender.com', 'http://localhost:4321']"], ['lib/worth.js', "['https://kasdeck.com']", "['http://localhost:4321']"],
-  ['manifest.json', '"https://kasdeck.onrender.com/*"', '"https://kasdeck.onrender.com/*", "http://localhost/*"'], ['manifest.json', 'https://kasdeck.onrender.com;', 'https://kasdeck.onrender.com http://localhost:4321;']]) { const p = join(EXT, f), s = readFileSync(p, 'utf8'); assert.ok(s.includes(was), f); writeFileSync(p, s.replaceAll(was, now)); }
+for (const [f, was, now] of [['background.js', "'https://kasdeck.com']", "'https://kasdeck.com', 'http://localhost:4321']"], ['inpage.js', "'https://kasdeck.com']", "'https://kasdeck.com', 'http://localhost:4321']"], ['lib/worth.js', "['https://kasdeck.com']", "['http://localhost:4321']"],
+  ['manifest.json', '"https://kasdeck.com/*"', '"https://kasdeck.com/*", "http://localhost/*"'], ['manifest.json', 'https://kasdeck.com;', 'https://kasdeck.com http://localhost:4321;']]) { const p = join(EXT, f), s = readFileSync(p, 'utf8'); assert.ok(s.includes(was), f); writeFileSync(p, s.replaceAll(was, now)); }
 const SHOTS = process.argv[2], SITE = 'http://localhost:4321/', PW = 'a throwaway password';
 const c = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--remote-debugging-pipe', '--enable-unsafe-extension-debugging', '--no-first-run', '--no-default-browser-check', '--window-size=1280,900', `--user-data-dir=${mkdtempSync(join(tmpdir(), 'kdw-'))}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
 let n = 0, buf = ''; const wait = new Map(), errors = [];

@@ -3,10 +3,11 @@ import { goodPhrase, keysOf, tidy } from './lib/keys.js';
 import { open as unseal, seal } from './lib/vault.js';
 import { readTx, signText, signTx } from './lib/tx.js';
 import { auto, DEFAULTS, fairSell, look, newRun, running } from './lib/policy.js';
+import { facts } from './lib/facts.js';
 import * as net from './lib/net.js';
 import { priceNow, prices } from './lib/worth.js';
 
-const SITES = ['https://kasdeck.com', 'https://kasdeck.onrender.com', 'http://localhost:4321'], HOME = chrome.runtime.getURL('');
+const SITES = ['https://kasdeck.com', 'https://kasdeck.onrender.com'], HOME = chrome.runtime.getURL('');
 const local = chrome.storage.local, session = chrome.storage.session;
 local.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' });
 const get = async (k, d) => (await local.get(k))[k] ?? d;
@@ -78,6 +79,8 @@ async function site(origin, method, p) {
     const tx = readTx(p?.txJsonString), list = (Array.isArray(p.signInputs) ? p.signInputs : []).map((x) => (x && (x.sighashType ?? 1) === 1 ? x.index : -1));
     if (!list.length || new Set(list).size !== list.length || list.some((i) => !Number.isInteger(i) || !tx.ins[i])) fail('The trade did not say clearly what to sign.');
     const seen = look(tx, list, me.pk, p.notes);
+    // What the website says about coins the signature does not cover is checked with the network first. A caught lie throws, so it is never signed.
+    if (seen.proven) { const why = await facts(seen); if (why) { seen.proven = false; seen.why = why; } else seen.checked = true; }
     const quick = await inLine(async () => {
       if (!(await key())) return { why: 'The wallet is locked.' };
       const a = auto(seen, await run()); if (!a.yes) return a;

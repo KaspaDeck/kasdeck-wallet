@@ -1,6 +1,6 @@
 // Drives the real extension in a separate, empty Chrome profile with a throwaway wallet. No money, nothing is ever sent.
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
@@ -10,8 +10,13 @@ import { hashHex, hex, le, schnorr, unhex, hash, text } from '../ext/lib/bytes.j
 import { readTx, sighash } from '../ext/lib/tx.js';
 import { terms } from '../ext/lib/policy.js';
 import { lastPush, lnum } from '../ext/lib/script.js';
+import { toAddress } from '../ext/lib/keys.js';
 import { gunzipSync } from 'node:zlib';
-const EXT = new URL('../ext', import.meta.url).pathname, SHOTS = process.argv[2], SITE = 'http://localhost:4321/', PW = 'a throwaway password';
+// The published wallet only knows the real site. This test uses a copy that also accepts the site on this computer.
+const EXT = join(mkdtempSync(join(tmpdir(), 'kdw-ext-')), 'ext'); cpSync(new URL('../ext', import.meta.url), EXT, { recursive: true });
+for (const [f, was, now] of [['background.js', "'https://kasdeck.onrender.com']", "'https://kasdeck.onrender.com', 'http://localhost:4321']"], ['inpage.js', "'https://kasdeck.onrender.com']", "'https://kasdeck.onrender.com', 'http://localhost:4321']"], ['lib/worth.js', "['https://kasdeck.com']", "['http://localhost:4321']"],
+  ['manifest.json', '"https://kasdeck.onrender.com/*"', '"https://kasdeck.onrender.com/*", "http://localhost/*"'], ['manifest.json', 'https://kasdeck.onrender.com;', 'https://kasdeck.onrender.com http://localhost:4321;']]) { const p = join(EXT, f), s = readFileSync(p, 'utf8'); assert.ok(s.includes(was), f); writeFileSync(p, s.replaceAll(was, now)); }
+const SHOTS = process.argv[2], SITE = 'http://localhost:4321/', PW = 'a throwaway password';
 const c = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--remote-debugging-pipe', '--enable-unsafe-extension-debugging', '--no-first-run', '--no-default-browser-check', '--window-size=1280,900', `--user-data-dir=${mkdtempSync(join(tmpdir(), 'kdw-'))}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
 let n = 0, buf = ''; const wait = new Map(), errors = [];
 c.stdio[4].on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\0')) >= 0) { const m = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1); if (m.id) { const w = wait.get(m.id); wait.delete(m.id); m.error ? w[1](new Error(m.error.message)) : w[0](m.result); } else if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text); else if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') errors.push(m.params.entry.text + ' ' + (m.params.entry.url || '')); } });
@@ -49,6 +54,12 @@ try {
   await w.ev(`document.querySelectorAll('dialog[open]').forEach(d=>d.close());document.querySelector('#wallet').click()`); await until(async () => (await w.text()).includes('Kasdeck Wallet'), 'wallet list'); await nap(300); await w.ev(`document.querySelectorAll('dialog[open]').forEach(d=>d.close());document.querySelector('#wallet').click()`); await nap(700); await w.shot('5-site-connect', 1280, 800);
   await w.ev(`[...document.querySelectorAll('.wrow')].find(b=>b.textContent.includes('Kasdeck Wallet')).click()`); let q = await popup(); await until(async () => (await q.text()).includes('Connect to localhost'), 'connect question'); await q.shot('6-connect', 400, 520); await q.click('Connect');
   await until(() => w.ev(`document.querySelector('#wallet').title.includes('Kasdeck Wallet connected')`), 'connected'); ok('Kasdeck connects to it');
+  /* The Kaspa network is played here: it knows the coins of the trades below, as they were made. */
+  const net0 = await attach((await until(async () => (await cdp('Target.getTargets')).targetInfos.find((t) => t.type === 'service_worker' && t.url.includes(id)), 'worker')).targetId);
+  await net0.ev(`globalThis.world={};globalThis.real=fetch;globalThis.fetch=async(u,o)=>{const p=new URL(u),q=p.pathname.split('/'),all=Object.values(world),say=(x)=>new Response(JSON.stringify(x));if(p.host!=='api.kaspa.org')return real(u,o);if(q[2]==='blockdag')return say({virtualDaaScore:'628120154'});
+    if(q[1]==='transactions'&&q[2])return say({outputs:all.filter((x)=>x.txid===q[2]).map((x)=>({index:x.index,amount:x.amount,script_public_key:x.spk,covenant_id:x.id}))});const a=decodeURIComponent(q[2]||'');if(q[3]==='utxos'&&a.startsWith('kaspa:p'))return say(all.filter((x)=>x.a===a).map((x)=>({outpoint:{transactionId:x.txid,index:x.index},utxoEntry:{amount:String(x.amount),scriptPublicKey:{scriptPublicKey:x.spk}}})));return real(u,o)};1`);
+  const know = (tx) => { const direct = tx.outputs[0].covenant && tx.outputs[1]?.covenant && tx.outputs[0].covenant.covenantId !== tx.outputs[1].covenant.covenantId, tok = (direct ? tx.outputs[1] : tx.outputs[0]).covenant?.covenantId || null;
+    const l = readTx(JSON.stringify(tx)).ins.map((x) => [x.txid + x.index, { txid: x.txid, index: x.index, amount: Number(x.amount), spk: x.spk, id: tok, a: x.spk.startsWith('aa20') ? toAddress(unhex(x.spk.slice(4, 68)), 8) : '' }]); return net0.ev(`Object.assign(world,${JSON.stringify(Object.fromEntries(l))});1`); };
   /* trades made for this wallet */
   const op = (o, x = {}) => p.ev(`chrome.runtime.sendMessage(${JSON.stringify({ to: 'wallet', op: o, ...x })})`), start = async (x = {}) => { const a = await op('start', { password: PW, set: { perTrade: 100, budget: 500, mins: 60, sells: true, ...x } }); assert.ok(a.result?.run, JSON.stringify(a.error)); };
   const swap = (name) => { const s = JSON.parse(readFileSync(new URL(`./samples/${name}.json`, import.meta.url))), OLD = 'b4f47d2fd2f8bc8106dd50b9b74fd219f2e0520bb95c196d69883d8da125913a', p0 = s.tx.payload, st = p0.slice(204, -8), was = l1.p2sh('6b' + st + SUFFIX), now = st.replaceAll(OLD, mePk), b = p0.slice(0, 204) + now;
@@ -66,8 +77,10 @@ try {
   /* a direct KRON buy, rewritten to belong to this wallet */
   const mineNow = (f) => { const o = JSON.parse(gunzipSync(readFileSync(new URL(`./samples/kron-${f}.json.gz`, import.meta.url)))); let j = JSON.stringify(o.tx), have = 0n; const code = lastPush(o.tx.inputs[1].signatureScript).slice(92), swapNote = (r) => { j = j.replaceAll(hashHex(r), hashHex(r.replaceAll(o.pk, mePk))); };
     for (const x of o.tx.inputs.slice(2)) { const r = lastPush(x.signatureScript); if (r.startsWith('20' + o.pk)) { have += lnum(r.slice(72, 88)); swapNote(r); } } swapNote('20' + o.pk + '010308' + hex(le(have + BigInt(o.minOut), 8)) + '0100' + code); return { tx: JSON.parse(j.replaceAll(o.pk, mePk)), at: o.signInputs }; };
-  for (const f of ['pool-buy', 'curve-buy']) { const k = mineNow(f), t1 = Date.now(), o = await sign(k.tx, k.at); assert.ok(right(o, k.tx, k.at[0])); assert.equal((await windows()).length, 0); ok(`a direct KRON ${f.split('-')[0]} buy is signed with no question, in ${Date.now() - t1} ms`); }
+  for (const f of ['pool-buy', 'curve-buy']) { const k = mineNow(f); await know(k.tx); const t1 = Date.now(), o = await sign(k.tx, k.at); assert.ok(right(o, k.tx, k.at[0])); assert.equal((await windows()).length, 0); ok(`a direct KRON ${f.split('-')[0]} buy is signed with no question, in ${Date.now() - t1} ms`); }
   assert.match(await w.ev(`document.querySelector('#sess').innerText`), /KAS left/); assert.ok((await w.ev('kasdeck.getSession()')).running.used >= 50); await start(); // a new session starts from zero
+  /* a page that tells a false story about coins the signature does not cover */
+  { const k = mineNow('pool-buy'); await know(k.tx); const x = readTx(JSON.stringify(k.tx)).ins[2]; await net0.ev(`world['${x.txid}${x.index}'].spk='aa20${'22'.repeat(32)}87';1`); await assert.rejects(sign(k.tx, k.at), /described the coins in this trade wrongly/); assert.equal((await windows()).length, 0); ok('a page caught lying about coins gets no signature and no question'); }
   /* a thief on the page */
   const thief = structuredClone(buy); thief.outputs[0].scriptPublicKey = '000020' + '11'.repeat(32) + 'ac';
   let r = sign(thief).then(() => 'signed', (e) => e.message); q = await popup(); await until(async () => (await q.text()).includes('Approve this trade?'), 'warning'); await q.shot('7-warning', 400, 460); await q.click('No'); assert.match(await r, /You said no/); ok('a payment to a stranger stops and asks');
@@ -85,9 +98,9 @@ try {
   // The price service is played here, so the test does not depend on today's prices.
   const worker0 = await attach((await until(async () => (await cdp('Target.getTargets')).targetInfos.find((t) => t.type === 'service_worker' && t.url.includes(id)), 'worker')).targetId), price = (x, wait = 0) => worker0.ev(`globalThis.first??=fetch;globalThis.fetch=async(u,o)=>{if(!String(u).startsWith('https://kascov.io/data/mainnet/token/'))return first(u,o);globalThis.asked=u;await new Promise(r=>setTimeout(r,${wait}));if(${x === null})throw new Error('down');return new Response(JSON.stringify({market:{spot_num_sompi:${x},spot_den:1000}}))};1`);
   const per = (f) => { const t = terms(readTx(JSON.stringify(f.tx))); return Number(t.minOut) / Number(t.inAmount) * 1000; };
-  await start({ sells: false }); const first = mySell('sell-kr'); r = sellNow(first).then(() => 'signed', (e) => e.message); q = await popup(); await until(async () => (await q.text()).includes('for buying only'), 'sells are off'); await q.click('No'); assert.notEqual(await r, 'signed'); ok('a sell asks in a session that is for buying only');
+  await start({ sells: false }); const first = mySell('sell-kr'); await know(first.tx); r = sellNow(first).then(() => 'signed', (e) => e.message); q = await popup(); await until(async () => (await q.text()).includes('for buying only'), 'sells are off'); await q.click('No'); assert.notEqual(await r, 'signed'); ok('a sell asks in a session that is for buying only');
   await start();
-  for (const f of ['sell-kr', 'sell-kr-2', 'sell-kf', 'sell-ref']) { const s = mySell(f); await price(per(s) * 1.05); const t1 = Date.now(); assert.ok(await sellNow(s)); assert.ok((await worker0.ev('asked')).includes(terms(readTx(JSON.stringify(s.tx))).inId)); assert.equal((await windows()).length, 0); ok(`a ${s.name} sell is signed with no question, in ${Date.now() - t1} ms`); }
+  for (const f of ['sell-kr', 'sell-kr-2', 'sell-kf', 'sell-ref']) { const s = mySell(f); await know(s.tx); await price(per(s) * 1.05); const t1 = Date.now(); assert.ok(await sellNow(s)); assert.ok((await worker0.ev('asked')).includes(terms(readTx(JSON.stringify(s.tx))).inId)); assert.equal((await windows()).length, 0); ok(`a ${s.name} sell is signed with no question, in ${Date.now() - t1} ms`); }
   r = sellNow({ ...first, notes: [] }).then(() => 'signed', (e) => e.message); q = await popup(); await until(async () => (await q.text()).includes('did not say which coins'), 'missing details'); await q.shot('19-sell-asks', 400, 520); await q.click('No'); assert.notEqual(await r, 'signed'); ok('a sell without its coin details still asks');
   await price(per(first) * 3); r = sellNow(first).then(() => 'signed', (e) => e.message); q = await popup(); await until(async () => /67% less than the price right now/.test(await q.text()), 'bad price'); await q.shot('23-bad-price', 400, 520); await q.click('No'); assert.notEqual(await r, 'signed'); ok('a sell far below the latest trades asks, even in a session');
   await price(null); r = sellNow(first).then(() => 'signed', (e) => e.message); q = await popup(); await until(async () => (await q.text()).includes('could not be checked'), 'no price'); await q.click('No'); assert.notEqual(await r, 'signed'); ok('a sell asks when the price cannot be checked');

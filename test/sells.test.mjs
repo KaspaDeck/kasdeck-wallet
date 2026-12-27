@@ -4,7 +4,9 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { readTx, sighash } from '../ext/lib/tx.js';
-import { look, auto, terms } from '../ext/lib/policy.js';
+import { look as reads, auto, terms } from '../ext/lib/policy.js';
+// These tests are about the rules alone. The questions to the network are tested in facts.test.mjs.
+const look = (...a) => ({ ...reads(...a), checked: true });
 import { SUFFIX } from '../ext/lib/router.js';
 import { hex, hashHex } from '../ext/lib/bytes.js';
 const NAMES = ['sell-kr', 'sell-kr-2', 'sell-kf', 'sell-ref'].filter((n) => existsSync(new URL(`./samples/${n}.json.gz`, import.meta.url)));

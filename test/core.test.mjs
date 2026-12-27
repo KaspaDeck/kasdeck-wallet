@@ -7,7 +7,9 @@ import { mnemonicToSeedSync, entropyToMnemonic } from '../ext/vendor/scure-bip39
 import { wordlist } from '../ext/vendor/scure-bip39/wordlists/english.js';
 import { hex, unhex, schnorr, hash, hashHex, text } from '../ext/lib/bytes.js';
 import { readTx, sighash, signTx, signText } from '../ext/lib/tx.js';
-import { look, auto, terms, newRun, running, fairSell } from '../ext/lib/policy.js';
+import { look as reads, auto, terms, newRun, running, fairSell } from '../ext/lib/policy.js';
+// These tests are about the rules alone. The questions to the network are tested in facts.test.mjs.
+const look = (...a) => ({ ...reads(...a), checked: true });
 import { seal, open } from '../ext/lib/vault.js';
 import { plan, sign, weight } from '../ext/lib/net.js';
 import { l1 } from './vendor/braid.js';

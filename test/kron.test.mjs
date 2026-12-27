@@ -4,7 +4,9 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { hashHex, hex, le } from '../ext/lib/bytes.js';
 import { readTx, sighash } from '../ext/lib/tx.js';
-import { look, auto } from '../ext/lib/policy.js';
+import { look as reads, auto } from '../ext/lib/policy.js';
+// These tests are about the rules alone. The questions to the network are tested in facts.test.mjs.
+const look = (...a) => ({ ...reads(...a), checked: true });
 import { lastPush, pieces, print } from '../ext/lib/script.js';
 const dir = new URL('./samples/', import.meta.url), S = Object.fromEntries(readdirSync(dir).filter((f) => f.startsWith('kron-')).map((f) => [f.slice(5, -8), JSON.parse(gunzipSync(readFileSync(new URL(f, dir))))]));
 const ON = { from: 0, until: Infinity, perTrade: 100, budget: 500, sells: true, used: '0', count: 0 }, HIS = '11'.repeat(32), his = '000020' + HIS + 'ac', read = (t) => readTx(JSON.stringify(t)), lk = (r) => '0000aa20' + hashHex(r) + '87', copy = (n) => structuredClone(S[n].tx);

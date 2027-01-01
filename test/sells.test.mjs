@@ -44,6 +44,8 @@ test('changed sells always ask', () => {
     assert.ok(look(read(forge((x) => x)), s.signInputs, s.pk, T).proven); // the same terms rebuilt are still fine
     const W = [32, 32, 8, 32, 32, 8, 8, 8, 8, 32, 32, 8, 8, 8, 32, 8, 8, 8, 8, 32, 8], off = (i) => W.slice(0, i).reduce((a, b) => a + 2 + b * 2, 2);
     for (const [i, v] of [[0, THIEF], [1, THIEF], [7, '00'.repeat(8)], [7, '01' + '00'.repeat(7)], [8, '02' + '00'.repeat(7)], [9, THIEF], [10, THIEF], [11, '00'.repeat(8)], [12, '00'.repeat(8)], [13, '01' + '00'.repeat(7)], [13, '00'.repeat(8)], [14, THIEF], [15, 'ff'.repeat(6) + '0000'], [16, 'ff'.repeat(6) + '0000']]) no(forge((x) => put(x, off(i), v)));
+    // a number below zero in any field: Kaspa reads the last bit as a minus sign, so a guaranteed amount written like this guarantees nothing
+    for (let i = 0; i < W.length; i++) if (W[i] === 8) for (const v of ['0100000000000080', '00000000000000ff', 'ffffffffffffffff', '0000000000000080']) no(forge((x) => put(x, off(i), v)));
     assert.ok(terms(read(s.tx)));
   }
   console.log(n + ' changed sells refused'); assert.ok(n > 150);

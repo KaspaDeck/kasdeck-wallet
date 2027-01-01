@@ -35,6 +35,7 @@ test('attacks on direct trades are refused', () => {
     t = copy(n); reprogram(t.inputs[0], (c) => c.slice(0, -2) + (c.endsWith('51') ? '52' : '51')); no(t, n);                                   // altered program
     t = copy(n); reprogram(t.inputs[1], (c) => c.slice(0, -2) + (c.endsWith('51') ? '52' : '51')); no(t, n);                                   // altered token
     t = copy(n); reprogram(t.inputs[1], (c) => c.replace(/^20[0-9a-f]{64}/, '20' + HIS)); no(t, n);                // stock owned by a stranger
+    t = copy(n); reprogram(t.inputs[1], (c) => c.slice(0, 86) + '80' + c.slice(88)); no(t, n);                       // stock written as a number below zero
     t = copy(n); t.inputs[0].signatureScript = '51'; no(t, n); t = copy(n); t.lockTime = '9'; no(t, n); t = copy(n); t.payload = 'ff'; no(t, n);
     t = copy(n); t.outputs[0].value = String(BigInt(t.outputs[0].value) - 200000000n); no(t, n);                   // KAS burned instead of traded
     t = copy(n); t.inputs.push({ ...structuredClone(t.inputs.find((x) => x.utxo.scriptPublicKey === own)), index: 77 }); no(t, n); // an input nobody signed for

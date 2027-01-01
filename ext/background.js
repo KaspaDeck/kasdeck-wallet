@@ -92,7 +92,7 @@ async function site(origin, method, p) {
       await touch(live); return { signed: signTx(tx, list, live.sk) };
     });
     if (quick.signed) return JSON.stringify(quick.signed);
-    await ask({ kind: 'trade', origin, why: quick.why, seen: { kind: seen.kind, kas: String(seen.kas), fee: String(seen.fee), minOut: seen.minOut === null ? null : String(seen.minOut), proven: seen.proven, tokens: seen.tokens } });
+    await ask({ kind: 'trade', origin, why: quick.why, seen: { kind: seen.kind, kas: String(seen.kas), fee: String(seen.fee), minOut: seen.minOut === null ? null : String(seen.minOut), proven: seen.proven, tokens: seen.tokens, coin: seen.coin?.id || null } });
     return JSON.stringify(signTx(tx, list, (await key() || fail('The wallet is locked.')).sk));
   }
   fail('Kasdeck Wallet does not know that request.');

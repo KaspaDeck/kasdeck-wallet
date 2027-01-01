@@ -3,7 +3,7 @@ import { scriptOf } from './keys.js';
 import { readTx, signTx } from './tx.js';
 const NODE = 'https://api.kaspa.org', DUST = 20_000_000n, MOST = 80, MAXFEE = 100_000_000n;
 async function call(path, body) {
-  let r; try { r = await fetch(NODE + path, { signal: AbortSignal.timeout(20000), ...(body && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }) }); } catch { throw new Error('No reply from the Kaspa network. Try again.'); }
+  let r; try { r = await fetch(NODE + path, { signal: AbortSignal.timeout(20000), credentials: 'omit', ...(body && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }) }); } catch { throw new Error('No reply from the Kaspa network. Try again.'); }
   const j = await r.json().catch(() => null);
   if (!r.ok || !j) throw new Error(r.status === 429 ? 'The Kaspa network service is busy. Try again in a minute.' : 'The Kaspa network said no. ' + String(j?.error || j?.detail || '').slice(0, 140));
   return j;

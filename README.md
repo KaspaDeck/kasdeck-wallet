@@ -2,7 +2,7 @@
 
 A small Kaspa trading wallet for Chrome, made for [Kasdeck](https://kasdeck.com). Sign every trade yourself, or sign once for a trading session and trade without pop-ups until it ends.
 
-**Test version 0.4.3. It has not had an outside security review. Only keep an amount in it that you can afford to lose.**
+**Version 0.4.4. It has not had an outside security review. Only keep an amount in it that you can afford to lose.**
 
 ## How it keeps your money safe
 
@@ -17,9 +17,10 @@ A small Kaspa trading wallet for Chrome, made for [Kasdeck](https://kasdeck.com)
   - a routed trade must end within 40 minutes, so your money cannot be held up for long.
 - **You choose how to trade.** While setting up you pick *Trading sessions* or *Sign every trade*. You can change it later in the settings.
 - **A session has hard limits.** It starts only with your password and has a fixed end (15 minutes, 1 hour or 4 hours), a total amount of KAS, a limit for one buy, and a choice whether selling is included. It lives only in the browser's memory. It ends when the time is up, when you press Stop, when the wallet locks and when the browser closes. The website can ask for a session or stop one, but it cannot start one or change its limits.
-- **Sells are checked against a second source.** Before a sell goes through without a click, the wallet asks kascov.io for the price of the coin. If the sell guarantees over 30% less, or the price cannot be checked, the wallet asks you first.
+- **Sells are checked against a second source.** Before a sell goes through without a click, the wallet asks kascov.io for the price of the coin. If the sell guarantees over 30% less once its own costs are taken off, or the price cannot be checked, the wallet asks you first. Very small sells, worth a few KAS, ask for the same reason.
+- **You see which coin it is.** The approval window shows the coin's ID from the transaction, and its name as kascov.io knows it, not as the website calls it.
 - **Everything else asks first:** messages, unknown contract versions, swaps, and anything over a limit. Sending KAS always needs the password.
-- **It talks to these places only:** `api.kaspa.org` for your balance, your payments and the coins in a trade, and Kasdeck for prices, coins and activity. To show those, it sends Kasdeck your public address while the wallet is open on screen. Those prices are only for show and have no say in what gets signed. Coin pictures, and the price check before a sell in a session, come from kascov.io, which can see which coin is asked for. There is no tracking.
+- **It talks to these places only:** `api.kaspa.org` for your balance, your payments and the coins in a trade, and Kasdeck for prices, coins and activity. To show those, it sends Kasdeck your public address while the wallet is open on screen. Those prices are only for show and have no say in what gets signed. Coin pictures, the coin's name in the approval window and the price check before a sell in a session come from kascov.io, which can see which coin is asked for. There is no tracking.
 
 ## What it cannot protect you from
 
@@ -49,13 +50,23 @@ node --test test/*.test.mjs
 
 They compare keys, addresses, fees and signatures with the official Kaspa toolkit, and try to trick the wallet with altered trades. The sample trades were built for public addresses and were never signed or sent. `test/e2e.mjs` drives the real extension and needs a local copy of the Kasdeck site. It tests a copy of the wallet that also accepts `localhost:4321`; the published one does not.
 
-## Install the test version
+## Install
+
+Get it from the [Chrome Web Store](https://chromewebstore.google.com/detail/kasdeck-wallet/flhoiommgoplhgdpgmnbblnmieeaakdm). It updates itself.
+
+### Install from this code instead
+
+This copy does not update itself, and it is a separate wallet from the store version: move your wallet with its recovery phrase.
 
 1. Download this repository (Code, Download ZIP) and unpack it.
 2. Open `chrome://extensions` and switch on Developer mode.
 3. Choose Load unpacked and pick the `ext` folder.
 
 Kasdeck will never ask for your recovery phrase.
+
+## Changes
+
+- **0.4.4** Security fix. A hacked Kasdeck page could write the guaranteed amount of a sell as a number below zero, which the wallet read as a very large one. In a session with selling switched on, such a sell was signed without asking. Numbers below zero are now refused everywhere. The price check before a sell also counts what the sell costs, and the approval window shows the coin.
 
 ## Report a problem
 

@@ -1,6 +1,6 @@
 // Every window of the wallet: setting up, the small panel, and the yes or no questions.
 import { qr } from './lib/qr.js';
-import { worth } from './lib/worth.js';
+import { nameNow, worth } from './lib/worth.js';
 import { goodPhrase, newPhrase, scriptOf, tidy } from './lib/keys.js';
 const $ = (s) => document.querySelector(s), main = $('#main'), tools = $('#tools');
 const h = (tag, p, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(p || {})) { if (v === false || v == null) continue; if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'class') e.className = v; else if (['value', 'checked', 'disabled', 'hidden'].includes(k)) e[k] = v; else e.setAttribute(k, v); } e.append(...kids.flat().filter((x) => x != null && x !== false)); return e; };
@@ -185,11 +185,12 @@ async function question(id) {
   const host = q.origin.replace(/^https?:\/\//, ''), need = !q.live && !['connect', 'session'].includes(q.kind), w = pass('Password'), out = err();
   const yes = doing(q.kind === 'connect' ? 'Connect' : need ? 'Unlock and approve' : 'Approve', 'go', out, () => call('answer', { id, ok: true, password: w.i.value }).then(() => window.close()));
   yes.disabled = true; setTimeout(() => { yes.disabled = false; }, 700); onEnter(w.i, yes);
-  const kids = [], S = q.seen;
+  const kids = [], S = q.seen, coin = S?.proven && /^[0-9a-f]{64}$/.test(S.coin || '') && h('dd', { class: 'n', title: S.coin }, `ID ${S.coin.slice(0, 6)}…${S.coin.slice(-6)}`);
+  if (coin) nameNow(S.coin).then((n) => { if (n) coin.prepend(h('b', {}, n), ' '); }, () => {}); // asked apart from the website
   if (q.kind === 'connect') kids.push(h('h1', {}, `Connect to ${host}?`), h('p', { class: 'dim' }, 'It will see your address and balance, and can ask for trades. It cannot start a trading session without your password.'));
   if (q.kind === 'message') kids.push(h('h1', {}, 'Sign this message?'), h('p', { class: 'dim' }, `${host} asks. Signing a message is free and moves no money.`), h('div', { class: 'box' }, q.message));
   if (q.kind === 'trade') kids.push(h('h1', {}, S.kind === 'buy' && S.proven ? 'Approve this buy?' : S.kind === 'sell' && S.proven ? 'Approve this sell?' : 'Approve this trade?'),
-    h('dl', {}, BigInt(S.kas) >= 0n ? [h('dt', {}, 'Leaves your wallet'), h('dd', { class: 'n' }, kas(S.kas, 4) + ' KAS')] : [h('dt', {}, 'Comes in'), h('dd', { class: 'n up' }, kas(-BigInt(S.kas), 4) + ' KAS')], S.kind === 'sell' && S.proven && [h('dt', {}, 'You get at least'), h('dd', { class: 'n' }, kas(S.minOut, 2) + ' KAS')], BigInt(S.fee) > 0n && S.proven && [h('dt', {}, 'Kasdeck fee'), h('dd', { class: 'n' }, kas(S.fee, 4) + ' KAS')], h('dt', {}, 'From'), h('dd', {}, host)),
+    h('dl', {}, coin && [h('dt', {}, 'Coin'), coin], BigInt(S.kas) >= 0n ? [h('dt', {}, 'Leaves your wallet'), h('dd', { class: 'n' }, kas(S.kas, 4) + ' KAS')] : [h('dt', {}, 'Comes in'), h('dd', { class: 'n up' }, kas(-BigInt(S.kas), 4) + ' KAS')], S.kind === 'sell' && S.proven && [h('dt', {}, 'You get at least'), h('dd', { class: 'n' }, kas(S.minOut, 2) + ' KAS')], BigInt(S.fee) > 0n && S.proven && [h('dt', {}, 'Kasdeck fee'), h('dd', { class: 'n' }, kas(S.fee, 4) + ' KAS')], h('dt', {}, 'From'), h('dd', {}, host)),
     S.proven ? h('p', { class: 'dim' }, 'Checked: this trade pays out to your own wallet. ' + q.why) : h('p', { class: 'alert' }, q.why + (S.tokens ? ' It can also move your coins, so only approve a trade you just started.' : ' Only approve a trade you just started.')));
   if (q.kind === 'session') { const f = sessionForm(q.settings), go = doing('Start session', 'go', out, () => call('answer', { id, ok: true, password: w.i.value, set: f.set() }).then(() => window.close())); w.i.addEventListener('keydown', (e) => { if (e.key === 'Enter') go.click(); });
     show(h('h1', {}, 'Start a trading session?'), h('p', { class: 'dim' }, `This one signature lets ${host} trade for you inside these limits. Coins and KAS can only come back to this wallet.`), h('section', { class: 'card' }, f.el), w.el, out, go, h('button', { type: 'button', class: 'btn', onclick: () => call('answer', { id, ok: false }).finally(() => window.close()) }, 'No')); w.i.focus(); return; }

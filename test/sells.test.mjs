@@ -9,7 +9,7 @@ import { look as reads, auto, terms } from '../ext/lib/policy.js';
 const look = (...a) => ({ ...reads(...a), checked: true });
 import { SUFFIX } from '../ext/lib/router.js';
 import { hex, hashHex } from '../ext/lib/bytes.js';
-const NAMES = ['sell-kr', 'sell-kr-2', 'sell-kf', 'sell-ref'].filter((n) => existsSync(new URL(`./samples/${n}.json.gz`, import.meta.url)));
+const NAMES = ['sell-kr', 'sell-kr-2', 'sell-kf', 'sell-kf-2', 'sell-ref', 'sell-ref-2'].filter((n) => existsSync(new URL(`./samples/${n}.json.gz`, import.meta.url)));
 const S = NAMES.map((n) => ({ n, ...JSON.parse(gunzipSync(readFileSync(new URL(`./samples/${n}.json.gz`, import.meta.url)))) }));
 const ON = { from: 0, until: Infinity, perTrade: 100, budget: 500, sells: true, used: '0', count: 0 }, THIEF = '11'.repeat(32), HIS = '0000' + '20' + THIEF + 'ac';
 const read = (t) => readTx(JSON.stringify(t)), told = (s) => s.redeems.inputs.map((x) => x.redeem), put = (s, i, v) => s.slice(0, i) + v + s.slice(i + v.length), lock = (r) => 'aa20' + hashHex(r) + '87';

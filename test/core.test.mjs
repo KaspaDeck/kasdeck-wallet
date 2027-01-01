@@ -78,7 +78,9 @@ test('attacks never get signed without asking', () => {
   for (let i = 0; i < c().outputs.length; i++) { t = c(); t.outputs[i].scriptPublicKey = his; why.push(refuse(t, l)); } // every output of a sell redirected
   t = c(); t.outputs.splice(t.outputs.findIndex((o, i) => i && o.covenant), 1); why.push(refuse(t, l));                 // leftover tokens dropped
   t = c(); const s0 = t.inputs[0].signatureScript; t.inputs[0].signatureScript = s0.slice(0, -40) + '00'.repeat(20); why.push(refuse(t, l));
-  why.push(refuse(forge('sell', (s) => put(s, 2, OTHER)), l)); assert.ok(why.every(Boolean)); console.log(why.length + ' attacks refused');
+  why.push(refuse(forge('sell', (s) => put(s, 2, OTHER)), l));
+  for (const k of ['outKind', 'outPre', 'outSuf', 'minOut', 'inKind', 'inPre', 'inSuf', 'inAmount', 'fee', 'braidFee']) for (const v of ['0100000000000080', '00000000000000ff', 'ffffffffffffffff']) { why.push(refuse(forge('buy', (s) => put(s, off(k), v)))); why.push(refuse(forge('sell', (s) => put(s, off(k), v)), l)); } // numbers below zero
+  assert.ok(why.every(Boolean)); console.log(why.length + ' attacks refused');
 });
 test('a session holds to its limits', () => {
   const r = look(read(S.buy.tx), S.buy.signInputs, PK), now = Date.now(), k = (n) => String(BigInt(n) * 100000000n), R = (x) => ({ ...newRun({ perTrade: 100, budget: 500, mins: 60, sells: true }, now), ...x }), no = (run, at = now) => { const a = auto(r, run, at); assert.ok(!a.yes); assert.ok(a.why); };
@@ -89,9 +91,10 @@ test('a session holds to its limits', () => {
   assert.equal(newRun({ perTrade: 1, budget: 2, mins: 15, sells: 'yes' }).sells, false); assert.ok(running(R(), now) && !running(null));
 });
 test('sells far below the price ask', () => {
-  const seen = { coin: { id: 'a', raw: 1000n }, minOut: 100000n }, at = (p) => ({ spot_num_sompi: p * 10, spot_den: 10 });
+  const seen = { coin: { id: 'a', raw: 1000n }, minOut: 100000n, kas: -5n }, at = (p) => ({ spot_num_sompi: p * 10, spot_den: 10 });
   assert.ok(fairSell(seen, at(100)).yes); assert.ok(fairSell(seen, at(142)).yes); assert.match(fairSell(seen, at(200)).why, /50% less/); assert.ok(!fairSell(seen, at(100000)).yes);
-  for (const bad of [null, undefined, {}, 'x', at(0), at(-1), { spot_num_sompi: 1, spot_den: 0 }, { spot_num_sompi: 'x', spot_den: 1 }]) assert.ok(!fairSell(seen, bad).yes); assert.ok(!fairSell({ minOut: 5n }, at(1)).yes);
+  for (const bad of [null, undefined, {}, 'x', at(0), at(-1), { spot_num_sompi: 1, spot_den: 0 }, { spot_num_sompi: 'x', spot_den: 1 }]) assert.ok(!fairSell(seen, bad).yes); assert.ok(!fairSell({ minOut: 5n }, at(1)).yes); assert.ok(!fairSell({ ...seen, kas: undefined }, at(100)).yes);
+  assert.ok(fairSell({ ...seen, kas: 30000n }, at(100)).yes); assert.match(fairSell({ ...seen, kas: 30100n }, at(100)).why, /After costs/); assert.match(fairSell({ ...seen, kas: 900000n }, at(100)).why, /100% less/); // what the sale costs counts too
 });
 test('the locked box opens only with its password', async () => {
   const v = await seal('secret words', 'correct horse'); assert.ok(!JSON.stringify(v).includes('secret')); assert.equal(await open(v, 'correct horse'), 'secret words');

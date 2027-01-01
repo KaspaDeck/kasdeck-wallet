@@ -6,7 +6,7 @@ import { lastPush, lnum, pieces, print } from './script.js';
 import { CURVES, POOLS } from './kron-code.js';
 
 export const KAS = 100_000_000n;
-const ZERO = '0'.repeat(64), NETFEE = 10_000_000n;
+const ZERO = '0'.repeat(64), NETFEE = 10_000_000n, PLUS = /^[0-9a-f]{14}[0-7][0-9a-f]$/;
 // Kasdeck's own fee key. A trade that pays its site fee to anybody else is never signed on its own.
 const FEE = '114d4cf8ac3f67efec57bce0ead8fc5aa8a7b0368ab55bb688cdaa61f199001c';
 // The token contracts the router knows: [kind, fingerprint, length before the state, length after it].
@@ -30,6 +30,8 @@ export function terms(tx) {
   for (const [k, n] of FIELDS) {
     if (state.slice(at, at + 2) !== (n === 32 ? '20' : '08')) return null;
     const v = state.slice(at + 2, at + 2 + n * 2); if (v.length !== n * 2) return null;
+    // Kaspa reads the last bit of a number as a minus sign. No honest trade has one, and read as a plain number it would look like a huge amount.
+    if (n === 8 && !PLUS.test(v)) return null;
     t[k] = n === 32 ? v : lnum(v); at += 2 + n * 2;
   }
   if (at !== state.length) return null;
@@ -41,10 +43,11 @@ const note = (owner, form, amount, code) => locked('20' + owner + '01' + form + 
 // A signature does not cover what the website says about coins the wallet does not sign for, nor which token a coin is. Those are listed here,
 // and nothing is signed without asking until the network itself has confirmed every one of them (see facts.js).
 const claim = (x, id = null) => ({ txid: x.txid, index: x.index, amount: x.amount, spk: x.spk, id });
-const NOTE = /^20([0-9a-f]{64})01(0[0-3])08([0-9a-f]{16})0100([0-9a-f]+)$/, P2PK = /^20[0-9a-f]{64}ac$/;
+// Amounts are written so that a negative one never fits.
+const NOTE = /^20([0-9a-f]{64})01(0[0-3])08([0-9a-f]{14}[0-7][0-9a-f])0100([0-9a-f]+)$/, P2PK = /^20[0-9a-f]{64}ac$/;
 
 // These coins only show a fingerprint in the transaction. The website sends the details along (`told`), and they count only when they give that exact fingerprint.
-const PAD = /^([0-9a-f]{68})08([0-9a-f]{16})20([0-9a-f]{64})01([0-9a-f]{2})01([0-9a-f]{2})20([0-9a-f]{64})20([0-9a-f]{64})([0-9a-f]+)$/;
+const PAD = /^([0-9a-f]{68})08([0-9a-f]{14}[0-7][0-9a-f])20([0-9a-f]{64})01([0-9a-f]{2})01([0-9a-f]{2})20([0-9a-f]{64})20([0-9a-f]{64})([0-9a-f]+)$/;
 const padNote = (head, owner, form, amount, code) => locked(head + '08' + n8(amount) + '20' + owner + '01' + form + '010020' + ZERO + '20' + ZERO + code);
 function details(told, most) {
   const m = new Map(); if (!Array.isArray(told)) return m;
@@ -83,7 +86,7 @@ function direct(tx, signs, pk, r, own, sum) {
   }
   // The new amounts are written in the token's own instructions. They count only if they give exactly the outputs above.
   const have = lnum(st[3]), all = have + mine, sizes = new Set();
-  for (const p of pieces(stock.sig).slice(0, -1)) if (p.d && p.d.length % 16 === 0 && p.d.length <= 128) for (let i = 0; i < p.d.length; i += 16) sizes.add(lnum(p.d.slice(i, i + 16)));
+  for (const p of pieces(stock.sig).slice(0, -1)) if (p.d && p.d.length % 16 === 0 && p.d.length <= 128) for (let i = 0; i < p.d.length; i += 16) if (PLUS.test(p.d.slice(i, i + 16))) sizes.add(lnum(p.d.slice(i, i + 16)));
   let left = null; for (const n of sizes) if (n <= all && notes[0].spk === note(house, '02', n, st[4])) left = n;
   if (left === null) return no('This trade uses a token the wallet cannot check.');
   const get = all - left; // what this wallet holds of the coin afterwards, out of the pieces used here
@@ -121,7 +124,7 @@ export function look(tx, list, pk, told) {
     if (!tx.ins.every(own)) return no('This buy also touches coins or tokens it should not.');
     if (tx.outs.some((o) => o !== t.coin && (!own(o) || o.cov))) return no('This buy also pays somebody else.');
     if (t.fee * 50n > t.coin.amount || t.braidFee * 50n > t.coin.amount) return no('The fee is above 2%.');
-    return { ...r, proven: true };
+    return { ...r, coin: { id: t.outId, raw: t.minOut }, proven: true };
   }
   if (r.kind === 'sell') {
     const kron = t.inKind === 2n && t.inTpl === TOKENS[2][1] && !t.inPre && t.inSuf === 2387n, pad = !kron && known(t.inKind, t.inTpl, t.inPre, t.inSuf) && Object.hasOwn(PADS, t.inTpl) ? PADS[t.inTpl] : null;
@@ -136,14 +139,14 @@ export function look(tx, list, pk, told) {
         if (!m || m[1] !== pad[0] || m[3] !== pk || m[4] !== '00' || lent > 3 || (!lent && m[6] !== ZERO) || m[7] !== ZERO || hashHex(m[8]) !== pad[1] || !signs.has(i)) return no('This sell uses a token the wallet cannot check.');
         code = m[8]; have += lnum(m[2]); from.add(i); continue;
       }
-      const m = /^20([0-9a-f]{64})010308([0-9a-f]{16})0100([0-9a-f]+)$/.exec(lastPush(x.sig));
-      if (!m || x.v || locked(m[0]) !== x.spk || m[1] !== pk || hashHex(m[3]) !== KRON_CODE || signs.has(i)) return no('This sell uses a token the wallet cannot check.');
-      code = m[3]; have += lnum(m[2]); from.add(i);
+      const m = NOTE.exec(lastPush(x.sig));
+      if (!m || x.v || locked(m[0]) !== x.spk || m[1] !== pk || m[2] !== '03' || hashHex(m[4]) !== KRON_CODE || signs.has(i)) return no('This sell uses a token the wallet cannot check.');
+      code = m[4]; have += lnum(m[3]); from.add(i);
     }
     if (!from.size || have < t.inAmount) return no('This sell does not add up.');
     const make = (owner, wallet, n) => (pad ? padNote(pad[0], owner, wallet ? '00' : '03', n, code) : note(owner, wallet ? '03' : '01', n, code));
     const want = [make(t.hash, false, t.inAmount)]; if (have > t.inAmount) want.push(make(pk, true, have - t.inAmount));
-    if (pad && (t.inAmount <= 0n || t.coin.amount > t.fee + t.braidFee + 2n * KAS)) return no('This sell costs too much for what it guarantees.');
+    if (t.inAmount <= 0n || t.coin.amount > t.fee + t.braidFee + 2n * KAS) return no('This sell costs too much for what it guarantees.');
     for (const o of tx.outs) {
       if (o === t.coin || (own(o) && !o.cov)) continue;
       const k = o.cov && o.v === 0 && o.cov.id === t.inId && from.has(o.cov.auth) && o.amount <= KAS / 2n ? want.indexOf(o.spk) : -1;
@@ -186,6 +189,7 @@ export function auto(seen, run, now = Date.now()) {
 export function fairSell(seen, market) {
   const now = Number(market?.spot_num_sompi) / Number(market?.spot_den);
   if (!Number.isFinite(now) || now <= 0 || !seen.coin) return { why: 'The price of this coin could not be checked.' };
-  const worth = now * Number(seen.coin.raw), gets = Number(seen.minOut);
-  return gets >= worth * 0.7 ? { yes: true } : { why: `This guarantees you ${Math.max(1, Math.round((1 - gets / worth) * 100))}% less than the price right now. Large sells of small coins do this too.` };
+  // What you pay to make the sale counts too. On a very small sale that can be most of it.
+  const worth = now * Number(seen.coin.raw), gets = Number(seen.minOut) - Math.max(0, Number(seen.kas));
+  return gets >= worth * 0.7 ? { yes: true } : { why: `After costs this guarantees you ${Math.min(100, Math.max(1, Math.round((1 - gets / worth) * 100)))}% less than the price right now. Very small sells do this, and large sells of small coins.` };
 }

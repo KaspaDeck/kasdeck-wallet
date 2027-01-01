@@ -16,4 +16,6 @@ export async function prices(address) {
   } catch { return { usd: (await read('https://api.kaspa.org/info/price')).price, line: [], coins: [], moves: [], at: Date.now(), plain: true }; }
 }
 // The price of a coin right now, from kascov.io. This is asked apart from Kasdeck, so a hacked Kasdeck page cannot change the answer.
+// What a coin calls itself. Anyone can copy a name, so the coin's ID is always shown next to it.
+export const nameNow = async (id) => { const t = (await read(`https://kascov.io/data/mainnet/token/${id}.json`, 8000)).token, tidy = (s) => String(s ?? '').replace(/[^\p{L}\p{N}\p{P}\p{S} ]/gu, '').trim().slice(0, 24); return tidy(t.listed_ticker || t.claimed_ticker); };
 export const priceNow = async (id) => (await read(`https://kascov.io/data/mainnet/token/${id}.json`, 4000)).market;

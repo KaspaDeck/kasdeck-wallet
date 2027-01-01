@@ -2,7 +2,7 @@
 
 A small Kaspa trading wallet for Chrome, made for [Kasdeck](https://kasdeck.com). Sign every trade yourself, or sign once for a trading session and trade without pop-ups until it ends.
 
-**Version 0.4.4. It has not had an outside security review. Only keep an amount in it that you can afford to lose.**
+**Version 0.4.5. It has not had an outside security review. Only keep an amount in it that you can afford to lose.**
 
 ## How it keeps your money safe
 
@@ -66,6 +66,7 @@ Kasdeck will never ask for your recovery phrase.
 
 ## Changes
 
+- **0.4.5** Kasdeck's site fee moved to a new address, and the wallet now knows it. With 0.4.4, a trading session still asked for a click on every trade with a site fee. The wallet itself has no fee.
 - **0.4.4** Security fix. A hacked Kasdeck page could write the guaranteed amount of a sell as a number below zero, which the wallet read as a very large one. In a session with selling switched on, such a sell was signed without asking. Numbers below zero are now refused everywhere. The price check before a sell also counts what the sell costs, and the approval window shows the coin.
 
 ## Report a problem

@@ -8,7 +8,7 @@ import { CURVES, POOLS } from './kron-code.js';
 export const KAS = 100_000_000n;
 const ZERO = '0'.repeat(64), NETFEE = 10_000_000n, PLUS = /^[0-9a-f]{14}[0-7][0-9a-f]$/;
 // Kasdeck's own fee key. A trade that pays its site fee to anybody else is never signed on its own.
-const FEE = '114d4cf8ac3f67efec57bce0ead8fc5aa8a7b0368ab55bb688cdaa61f199001c';
+const FEE = '315209885e25ae2d666ab83abdc0825d31596acbd46773c5d1e8c48425945dbf';
 // The token contracts the router knows: [kind, fingerprint, length before the state, length after it].
 const TOKENS = [
   [1, '3d689d6273b7631e69f672d5ca744cb266ae997b04974196439858675cc04fe1', 34n, 11312n], [1, '734850b0af0aeef49f009167bf9ddd238fd8c5cdbe214234f97181ac6f5cc498', 34n, 3885n],
